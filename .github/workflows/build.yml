@@ -1,0 +1,48 @@
+name: build
+on: [workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, bundle: appimage, out: "src-tauri/target/release/bundle/appimage/*.AppImage" }
+          - { os: macos-latest, bundle: dmg, out: "src-tauri/target/release/bundle/dmg/*.dmg" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev file
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install tauri-cli --version '^2' --locked
+      - run: python3 -I scripts/fetch_content.py
+      - run: python3 -I scripts/build_content.py
+      - run: cargo tauri build --bundles ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "study-bible-${{ matrix.bundle }}", path: "${{ matrix.out }}" }
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-linux-android }
+      - run: cargo install tauri-cli --version '^2' --locked
+      - run: python3 -I scripts/fetch_content.py
+      - run: python3 -I scripts/build_content.py
+      - name: Build APK
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo tauri android init
+          cargo tauri icon icon.png
+          cargo tauri android build --debug --apk --target aarch64
+      - uses: actions/upload-artifact@v4
+        with: { name: study-bible-apk, path: "src-tauri/gen/android/app/build/outputs/apk/**/*.apk" }

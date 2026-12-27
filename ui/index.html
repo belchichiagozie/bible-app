@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Study Bible</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-pane="read">
+  <header>
+    <select id="book" aria-label="Book"></select>
+    <select id="chapter" aria-label="Chapter"></select>
+    <button id="prev" title="Previous chapter" aria-label="Previous chapter">‹</button>
+    <button id="next" title="Next chapter" aria-label="Next chapter">›</button>
+    <select id="version" aria-label="Translation"></select>
+    <button id="esvuk" title="Open this chapter in ESVUK on Bible Gateway">ESVUK ↗</button>
+    <form id="searchform">
+      <input id="search" type="search" placeholder="Search, or go to John 3:16" aria-label="Search">
+      <select id="scope" aria-label="Search in"></select>
+    </form>
+    <button id="settings" title="Settings and backup" aria-label="Settings">⚙</button>
+  </header>
+
+  <main>
+    <article id="reader" tabindex="0"></article>
+    <aside id="study">
+      <nav class="tabs">
+        <button data-tab="comm" class="on">Commentary</button>
+        <button data-tab="library">Library</button>
+        <button data-tab="notes">My notes</button>
+        <button data-tab="results">Search</button>
+      </nav>
+      <section id="comm">
+        <select id="commentary" aria-label="Commentary"></select>
+        <div id="commbody"></div>
+      </section>
+      <section id="library" hidden>
+        <select id="work" aria-label="Work"></select>
+        <select id="section" aria-label="Section"></select>
+        <div id="workbody"></div>
+      </section>
+      <section id="notes" hidden></section>
+      <section id="results" hidden><p class="muted">Type in the search box and press Return.</p></section>
+    </aside>
+  </main>
+
+  <footer class="mobile">
+    <button data-pane="read">Bible</button>
+    <button data-pane="study">Study</button>
+  </footer>
+
+  <div id="versebar" hidden>
+    <strong id="vref"></strong>
+    <button data-hl="y" class="swatch y" aria-label="Highlight yellow"></button>
+    <button data-hl="g" class="swatch g" aria-label="Highlight green"></button>
+    <button data-hl="b" class="swatch b" aria-label="Highlight blue"></button>
+    <button data-hl="">Clear</button>
+    <button id="addnote">Note</button>
+    <button id="copy">Copy</button>
+    <button id="closebar" aria-label="Close">✕</button>
+  </div>
+
+  <dialog id="notedlg">
+    <h3 id="notetitle"></h3>
+    <textarea id="notetext" rows="8"></textarea>
+    <div class="row"><button id="notecancel">Cancel</button><button id="notesave" class="primary">Save</button></div>
+  </dialog>
+
+  <dialog id="setdlg">
+    <h3>Settings</h3>
+    <label>Text size <input id="size" type="range" min="14" max="28"></label>
+    <label>Theme
+      <select id="theme"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+    </label>
+    <h4>Your own ESVUK text</h4>
+    <p class="muted">If you hold a copy you are licensed to use, import it here (USFM files, or a text file with one verse per line: <code>John 3:16 For God…</code>). It stays on this device.</p>
+    <input id="importbible" type="file" multiple accept=".usfm,.sfm,.txt">
+    <button id="removebible">Remove imported text</button>
+    <h4>Backup notes and highlights</h4>
+    <div class="row"><button id="export">Export…</button><label class="filebtn">Restore… <input id="restore" type="file" accept=".json"></label></div>
+    <h4>Sources and licences</h4>
+    <ul id="licences"></ul>
+    <p id="setmsg" role="status"></p>
+    <div class="row"><button id="setclose" class="primary">Done</button></div>
+  </dialog>
+
+  <script src="usfm.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

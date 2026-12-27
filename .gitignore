@@ -1,0 +1,5 @@
+content-raw/
+ui/data/
+src-tauri/target/
+src-tauri/gen/
+*.keystore

@@ -1,0 +1,11 @@
+{
+  "identifier": "default",
+  "description": "Open Bible Gateway, and save a notes backup where the user chooses",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://www.biblegateway.com/*" }] },
+    "dialog:default",
+    "fs:allow-write-text-file"
+  ]
+}
