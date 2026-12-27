@@ -37,26 +37,59 @@ async function load(path) {
   return cache.get(path);
 }
 
-// ---------------------------------------------------------- imported text
+// ---------------------------------------------------------- translations
 
-function idb(mode, action) {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('studybible', 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('bible');
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const tx = open.result.transaction('bible', mode);
-      const req = action(tx.objectStore('bible'));
-      tx.oncomplete = () => { open.result.close(); resolve(req.result); };
-      tx.onerror = () => reject(tx.error);
-    };
-  });
+const BUILT_IN = {
+  kjv: { label: 'KJV', folder: 'kjv', notice: 'King James Version.' },
+  web: { label: 'WEB British', folder: 'bible', notice: 'World English Bible, British Edition. Public domain.' },
+};
+let files = []; // XML translations on this device
+const opened = new Map(); // file name -> parsed translation
+const laidOut = new WeakMap();
+
+const isFile = () => !BUILT_IN[state.version];
+const versionLabel = () => BUILT_IN[state.version]?.label || Translations.label(state.version);
+
+function translation(name) {
+  if (!opened.has(name)) {
+    const p = Translations.read(name).then((text) => Translations.parse(text, manifest.books.map((b) => b.id)));
+    p.catch(() => opened.delete(name));
+    opened.set(name, p);
+  }
+  return opened.get(name);
 }
-let imported = null;
+
+// Break a verse-only chapter into paragraphs and poetry lines where the WEB does.
+function layOut(chapter, guide) {
+  const starts = new Map();
+  for (const para of guide?.p || []) {
+    if (para.k === 'h') continue;
+    for (const [i, [verse]] of para.r.entries()) {
+      if ((i === 0 || para.k === 'q') && !starts.has(verse)) starts.set(verse, para);
+    }
+  }
+  const out = { n: chapter.n, p: [] };
+  for (const para of chapter.p) {
+    if (para.k === 'h') { out.p.push(para); continue; }
+    let current = null;
+    for (const run of para.r) {
+      const start = starts.get(run[0]);
+      if (!current || start) out.p.push(current = { k: start?.k || 'p', l: start?.l || 0, r: [] });
+      current.r.push(run);
+    }
+  }
+  return out;
+}
 
 async function bibleBook(code) {
-  if (state.version === 'own' && imported) return imported[code] || {};
-  return load(`bible/${code}`);
+  if (!isFile()) return load(`${BUILT_IN[state.version].folder}/${code}`);
+  const book = (await translation(state.version)).books[code] || {};
+  if (!laidOut.has(book)) {
+    const guide = await load(`bible/${code}`);
+    laidOut.set(book, Object.fromEntries(Object.entries(book)
+      .map(([n, chapter]) => [n, layOut(chapter, guide[n])])));
+  }
+  return laidOut.get(book);
 }
 
 // ---------------------------------------------------------- references
@@ -104,6 +137,36 @@ function linkify(text) {
   return out;
 }
 
+// The Treasury of Scripture Knowledge abbreviates books its own way, and lets
+// later references in a line inherit the book: "Pr 8:22-24; 16:4; Mr 13:19".
+const TSK_BOOKS = Object.fromEntries(('Ge Ex Le Nu De Jos Jud Ru 1Sa 2Sa 1Ki 2Ki 1Ch 2Ch Ezr Ne Es Job Ps Pr Ec So '
+  + 'Isa Jer La Eze Da Ho Joe Am Ob Jon Mic Na Hab Zep Hag Zec Mal Mt Mr Lu Joh Ac Ro 1Co 2Co Ga Eph Php Col 1Th 2Th '
+  + '1Ti 2Ti Tit Phm Heb Jas 1Pe 2Pe 1Jo 2Jo 3Jo Jude Re').split(' ').map((abbr, i) => [abbr, i]));
+TSK_BOOKS.Mk = TSK_BOOKS.Mr;
+const TSK_SEGMENT = /^(\s*)((?:[1-3])?[A-Z][a-z]+ )?(\d+)(?::(\d+))?([-,\d:]*)(\s*)$/;
+
+function tskLine(line) {
+  const parts = line.split(';');
+  const segments = parts.map((s) => s.match(TSK_SEGMENT));
+  // Margin labels and trailing separators may sit among the references; prose may not.
+  const isRef = (m, i) => (m ? !m[2] || m[2].trim() in TSK_BOOKS : /^\s*(\*marg:)?\s*$/.test(parts[i]));
+  if (!segments.every(isRef)) return [line];
+  let book = state.book;
+  return segments.flatMap((m, i) => {
+    if (!m) return [i ? ';' : '', parts[i]];
+    const [, before, abbr, first, second, rest, after] = m;
+    if (abbr) book = manifest.books[TSK_BOOKS[abbr.trim()]].id;
+    // A bare number is a verse: of this chapter, or of a one-chapter book.
+    const chapter = second ? +first : book === state.book ? state.chapter : 1;
+    const ref = { book, chapter, verse: +(second || first) };
+    const label = `${abbr || ''}${first}${second ? ':' + second : ''}${rest}`;
+    const valid = chapter >= 1 && chapter <= bookById(book).chapters;
+    return [i ? ';' : '', before, valid ? el('a', { className: 'ref', textContent: label, onclick: () => go(ref) }) : label, after];
+  });
+}
+
+const tskProse = (text) => [el('p', {}, ...text.split('\n').flatMap((line, i) => [i ? '\n' : '', ...tskLine(line)]))];
+
 const prose = (text) => text.split(/\n\n+/).map((p) => el('p', {}, ...linkify(p)));
 
 // ---------------------------------------------------------- reader
@@ -119,7 +182,7 @@ async function renderReader() {
   const reader = $('reader');
   reader.replaceChildren(el('h1', { textContent: refName(state.book, state.chapter) }));
   if (!chapter) {
-    reader.append(el('p', { className: 'muted', textContent: 'Your imported text does not include this chapter.' }));
+    reader.append(el('p', { className: 'muted', textContent: 'This translation does not include this chapter.' }));
     return;
   }
   const seen = new Set();
@@ -139,6 +202,9 @@ async function renderReader() {
     reader.append(el('div', { className: 'footnotes' },
       ...chapter.n.map(([v, t]) => el('div', { textContent: `${v ? v + ' ' : ''}${t}` }))));
   }
+  const notice = isFile() ? (await translation(state.version)).notice : BUILT_IN[state.version].notice;
+  if (token !== renderToken) return;
+  reader.append(el('div', { className: 'footnotes', textContent: notice }));
   paintMarks();
   const target = state.verse && reader.querySelector(`.v[data-v="${state.verse}"]`);
   if (target) target.scrollIntoView({ block: 'center' });
@@ -184,7 +250,7 @@ async function renderCommentary() {
     const end = (entries[i + 1]?.[0] ?? verseCount + 1) - 1;
     const label = !verse ? 'Overview' : end > verse ? `Verses ${verse}–${end}` : `Verse ${verse}`;
     out.append(el('div', { className: 'entry' + (state.verse && verse === active ? ' active' : '') },
-      el('h4', { textContent: label }), ...prose(text)));
+      el('h4', { textContent: label }), ...(resource.id === 'tsk' ? tskProse : prose)(text)));
   }
   if (!entries.length) out.append(el('p', { className: 'muted', textContent: 'No notes on this chapter.' }));
   out.append(el('p', { className: 'muted', textContent: resource.licence }));
@@ -359,11 +425,6 @@ function hideBar() { $('versebar').hidden = true; }
 
 const native = () => window.__TAURI__;
 
-function openExternal(url) {
-  if (native()) native().opener.openUrl(url);
-  else window.open(url, '_blank', 'noopener');
-}
-
 async function exportMarks() {
   const json = JSON.stringify({ marks }, null, 2);
   if (native()) {
@@ -388,30 +449,49 @@ function applySettings() {
 }
 
 function fillVersions() {
-  $('version').replaceChildren(
-    el('option', { value: 'web', textContent: 'WEB British' }),
-    imported ? el('option', { value: 'own', textContent: 'My ESVUK' }) : null);
-  if (!imported) state.version = 'web';
+  const versions = [...files.map((f) => [f, Translations.label(f)]),
+    ...Object.entries(BUILT_IN).map(([id, v]) => [id, v.label])];
+  $('version').replaceChildren(...versions.map(([value, textContent]) => el('option', { value, textContent })));
+  if (!versions.some(([value]) => value === state.version)) state.version = versions[0][0];
   $('version').value = state.version;
 }
 
-async function importBible(files) {
-  const books = {};
-  for (const file of files) {
-    const text = await file.text();
-    Object.assign(books, /^\uFEFF?\\id /.test(text) ? Importer.usfm(text.replace(/^\uFEFF/, '')) : Importer.lines(text, findBook));
-  }
-  const found = Object.keys(books).filter(bookById);
-  if (!found.length) { $('setmsg').textContent = 'No Bible text recognised in those files.'; return; }
-  const merged = { ...imported };
-  for (const id of found) merged[id] = { ...merged[id], ...books[id] };
-  await idb('readwrite', (s) => s.put(merged, 'own'));
-  imported = merged;
-  state.version = 'own';
+async function refreshTranslations() {
+  files = (await Translations.list()).sort();
+  opened.clear();
   fillVersions();
+  $('translations').replaceChildren(...(files.length
+    ? files.map((name) => el('li', {}, `${Translations.label(name)} `, el('button', {
+        textContent: 'Remove',
+        onclick: async () => {
+          if (!(await confirm(`Remove ${Translations.label(name)} from this device?`))) return;
+          await Translations.remove(name);
+          await refreshTranslations();
+          save();
+          renderReader();
+        },
+      })))
+    : [el('li', { className: 'muted', textContent: 'None yet.' })]));
+}
+
+async function importTranslations(list) {
+  const added = [], rejected = [];
+  for (const file of list) {
+    const name = file.name.replace(/\.xml$/i, '') + '.xml';
+    const text = await file.text();
+    const { books } = Translations.parse(text, manifest.books.map((b) => b.id));
+    if (!Object.keys(books).length) { rejected.push(file.name); continue; }
+    await Translations.save(name, text);
+    added.push(name);
+  }
+  await refreshTranslations();
+  if (added.length) state.version = $('version').value = added[0];
   save();
   renderReader();
-  $('setmsg').textContent = `Imported ${found.length} book(s).`;
+  const message = [added.length && `Added ${added.map(Translations.label).join(', ')}.`,
+    rejected.length && `Not a Bible in the expected XML format: ${rejected.join(', ')}.`].filter(Boolean).join(' ');
+  $('setmsg').textContent = message;
+  if (!$('setdlg').open) $('setdlg').showModal();
 }
 
 // ---------------------------------------------------------- start
@@ -422,8 +502,6 @@ function wire() {
   $('prev').onclick = () => step(-1);
   $('next').onclick = () => step(1);
   $('version').onchange = (e) => { state.version = e.target.value; save(); renderReader(); };
-  $('esvuk').onclick = () => openExternal('https://www.biblegateway.com/passage/?version=ESVUK&search='
-    + encodeURIComponent(refName(state.book, state.chapter)));
   $('commentary').onchange = (e) => { state.commentary = e.target.value; save(); renderCommentary(); };
   $('work').onchange = (e) => { state.work = e.target.value; state.section = 0; save(); renderLibrary(); };
   $('section').onchange = (e) => { state.section = +e.target.value; save(); renderLibrary(); };
@@ -456,9 +534,9 @@ function wire() {
   $('closebar').onclick = hideBar;
   $('copy').onclick = async () => {
     const data = await bibleBook(state.book);
-    const version = state.version === 'own' ? 'ESVUK' : 'WEBBE';
+
     await navigator.clipboard.writeText(
-      `${verseText(data[state.chapter], state.verse)} (${refName(state.book, state.chapter, state.verse)}, ${version})`);
+      `${verseText(data[state.chapter], state.verse)} (${refName(state.book, state.chapter, state.verse)}, ${versionLabel()})`);
     hideBar();
   };
   $('addnote').onclick = () => {
@@ -469,7 +547,20 @@ function wire() {
   $('notesave').onclick = () => { setMark({ note: $('notetext').value.trim() }); $('notedlg').close(); };
   $('notecancel').onclick = () => $('notedlg').close();
 
-  $('settings').onclick = () => { $('setmsg').textContent = ''; $('setdlg').showModal(); };
+  $('settings').onclick = async () => {
+    $('setmsg').textContent = '';
+    $('setdlg').showModal();
+    await refreshTranslations(); // picks up files copied into the folder by hand
+  };
+  // XML files can be dropped anywhere on the window.
+  const dragsFiles = (e) => [...e.dataTransfer.types].includes('Files');
+  document.addEventListener('dragover', (e) => { if (dragsFiles(e)) e.preventDefault(); });
+  document.addEventListener('drop', (e) => {
+    if (!dragsFiles(e)) return;
+    e.preventDefault();
+    importTranslations([...e.dataTransfer.files])
+      .catch((err) => { $('setmsg').textContent = `Import failed: ${err}`; });
+  });
   $('setclose').onclick = () => $('setdlg').close();
   $('size').oninput = (e) => { settings.size = +e.target.value; store.set('settings', settings); applySettings(); };
   $('theme').onchange = (e) => { settings.theme = e.target.value; store.set('settings', settings); applySettings(); };
@@ -488,18 +579,9 @@ function wire() {
     }
     e.target.value = '';
   };
-  $('importbible').onchange = (e) => importBible([...e.target.files])
+  $('importbible').onchange = (e) => importTranslations([...e.target.files])
     .catch((err) => { $('setmsg').textContent = `Import failed: ${err}`; })
     .finally(() => { e.target.value = ''; });
-  $('removebible').onclick = async () => {
-    if (!imported || !(await confirm('Remove your imported Bible text from this device?'))) return;
-    await idb('readwrite', (s) => s.delete('own'));
-    imported = null;
-    fillVersions();
-    save();
-    renderReader();
-    $('setmsg').textContent = 'Imported text removed.';
-  };
 
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select, dialog')) return;
@@ -512,7 +594,6 @@ function wire() {
 async function start() {
   applySettings();
   manifest = await load('manifest');
-  imported = await idb('readonly', (s) => s.get('own')).catch(() => null);
   const options = (list) => list.map((x) => el('option', { value: x.id, textContent: x.title || x.name }));
   $('book').append(...options(manifest.books));
   $('commentary').append(...options(manifest.commentaries));
@@ -522,10 +603,12 @@ async function start() {
   $('commentary').value = state.commentary;
   $('work').value = state.work;
   $('licences').append(...[
-    { title: 'World English Bible, British Edition', licence: 'Public domain (eBible.org).' },
+    ...Object.values(BUILT_IN).map((v) => ({ title: v.label, licence: v.notice })),
     ...manifest.commentaries, ...manifest.library,
   ].map((r) => el('li', { textContent: `${r.title}: ${r.licence}` })));
-  fillVersions();
+  const folder = await Translations.folder();
+  $('folder').textContent = folder ? `You can also copy XML files into ${folder}` : '';
+  await refreshTranslations().catch(() => fillVersions());
   wire();
   go({ book: state.book, chapter: state.chapter, verse: state.verse });
 }

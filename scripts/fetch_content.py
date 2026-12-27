@@ -12,11 +12,16 @@ PG = "https://www.gutenberg.org/cache/epub/{0}/pg{0}.txt"
 
 SOURCES = {
     "webbe_usfm.zip": "https://ebible.org/Scriptures/eng-webbe_usfm.zip",
+    "kjv_usfm.zip": "https://ebible.org/Scriptures/eng-kjv2006_usfm.zip",
     "tyndale.json": HELLOAO.format("tyndale"),
     "matthew-henry.json": HELLOAO.format("matthew-henry"),
     "john-calvin.json": HELLOAO.format("john-calvin"),
     "jfb.json": HELLOAO.format("jamieson-fausset-brown"),
     "geneva.json": HELLOAO.format("geneva"),
+    "gill.json": HELLOAO.format("john-gill"),
+    "keil-delitzsch.json": HELLOAO.format("keil-delitzsch"),
+    "tsk.json": HELLOAO.format("tsk"),
+    "knox-history.txt": PG.format(48250),
     "luther-galatians.txt": PG.format(1549),
     "institutes-1.txt": PG.format(45001),
     "institutes-2.txt": PG.format(64392),

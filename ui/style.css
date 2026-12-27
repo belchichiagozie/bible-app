@@ -30,6 +30,7 @@ button.primary { background: var(--accent); color: var(--bg); border-color: var(
 header { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
 #searchform { display: flex; gap: 6px; flex: 1; min-width: 220px; }
 #search { flex: 1; min-width: 0; }
+#scope { max-width: 14em; }
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 #reader, #study { overflow-y: auto; min-height: 0; }
 #reader { padding: 24px max(20px, calc((100% - 38em) / 2)) 96px; font: var(--size)/1.7 "Iowan Old Style", Palatino, Georgia, serif; }
@@ -75,6 +76,10 @@ dialog textarea, dialog input[type=range] { width: 100%; }
 dialog label { display: block; margin-bottom: 8px; }
 .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .filebtn input { display: block; }
+.drop { border: 2px dashed var(--line); border-radius: 8px; padding: 20px; text-align: center; }
+.drop input { display: block; margin: 10px auto 0; max-width: 100%; }
+#folder { overflow-wrap: anywhere; user-select: text; }
+#translations li { margin-bottom: 6px; }
 footer.mobile { display: none; }
 @media (max-width: 800px) {
   main { grid-template-columns: minmax(0, 1fr); }

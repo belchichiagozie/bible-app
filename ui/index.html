@@ -13,7 +13,6 @@
     <button id="prev" title="Previous chapter" aria-label="Previous chapter">‹</button>
     <button id="next" title="Next chapter" aria-label="Next chapter">›</button>
     <select id="version" aria-label="Translation"></select>
-    <button id="esvuk" title="Open this chapter in ESVUK on Bible Gateway">ESVUK ↗</button>
     <form id="searchform">
       <input id="search" type="search" placeholder="Search, or go to John 3:16" aria-label="Search">
       <select id="scope" aria-label="Search in"></select>
@@ -72,10 +71,12 @@
     <label>Theme
       <select id="theme"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
     </label>
-    <h4>Your own ESVUK text</h4>
-    <p class="muted">If you hold a copy you are licensed to use, import it here (USFM files, or a text file with one verse per line: <code>John 3:16 For God…</code>). It stays on this device.</p>
-    <input id="importbible" type="file" multiple accept=".usfm,.sfm,.txt">
-    <button id="removebible">Remove imported text</button>
+    <h4>Your translations</h4>
+    <ul id="translations"></ul>
+    <label class="drop">Drop XML Bibles here, or choose files
+      <input id="importbible" type="file" multiple accept=".xml">
+    </label>
+    <p id="folder" class="muted"></p>
     <h4>Backup notes and highlights</h4>
     <div class="row"><button id="export">Export…</button><label class="filebtn">Restore… <input id="restore" type="file" accept=".json"></label></div>
     <h4>Sources and licences</h4>
@@ -84,7 +85,7 @@
     <div class="row"><button id="setclose" class="primary">Done</button></div>
   </dialog>
 
-  <script src="usfm.js"></script>
+  <script src="translations.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

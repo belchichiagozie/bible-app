@@ -22,6 +22,9 @@ COMMENTARIES = [
     ("calvin", "Calvin's Commentaries", "john-calvin.json", "Public domain (Calvin Translation Society)."),
     ("jfb", "Jamieson, Fausset & Brown", "jfb.json", "Public domain."),
     ("geneva", "Geneva Bible Notes", "geneva.json", "Public domain."),
+    ("gill", "John Gill", "gill.json", "Public domain."),
+    ("kd", "Keil & Delitzsch (Old Testament)", "keil-delitzsch.json", "Public domain."),
+    ("tsk", "Treasury of Scripture Knowledge (cross-references)", "tsk.json", "Public domain."),
 ]
 
 
@@ -107,15 +110,16 @@ def parse_usfm(text):
     return name, chapters
 
 
-def build_bible():
+def build_bible(archive, edition, folder):
     books = {}
-    with zipfile.ZipFile(RAW / "webbe_usfm.zip") as z:
+    with zipfile.ZipFile(RAW / archive) as z:
         for member in z.namelist():
-            m = re.match(r"\d+-([0-9A-Z]{3})eng-webbe\.usfm$", member)
+            m = re.match(rf"\d+-([0-9A-Z]{{3}}){edition}\.usfm$", member)
             if m and m.group(1) in CODES:
                 code = m.group(1)
-                name, chapters = parse_usfm(z.read(member).decode("utf-8-sig"))
-                dump(OUT / "bible" / f"{code}.json", chapters)
+                # The KJV marks its paragraphs with a pilcrow as well as with USFM.
+                name, chapters = parse_usfm(z.read(member).decode("utf-8-sig").replace("¶ ", ""))
+                dump(OUT / folder / f"{code}.json", chapters)
                 books[code] = {"id": code, "name": name, "chapters": len(chapters)}
     missing = [c for c in CODES if c not in books]
     assert not missing, f"missing books: {missing}"
@@ -275,21 +279,82 @@ def build_institutes():
     dump(OUT / "books" / "institutes.json", {"sections": sections})
 
 
+def knox_sections(group, chunk, heading):
+    """Split one part of Knox at its headings; footnotes are set apart."""
+    sections = []
+    title, paras, notes = group, [], []
+
+    def flush():
+        if paras:
+            sections.append({"title": title, "group": group, "text": "\n\n".join(paras), "notes": list(notes)})
+            paras.clear()
+            notes.clear()
+
+    for block in re.split(r"\n\s*\n", chunk):
+        flat_block = " ".join(block.split()).replace("_", "")
+        if not flat_block:
+            continue
+        found = re.match(heading, flat_block)
+        if found:
+            flush()
+            title = re.sub(r"\[\d+\]", "", found.group(1)).replace(".--", ", ").strip(" .")
+        elif re.match(r"\s+\[\d+\]", block.strip("\n")):
+            notes.append(flat_block)
+        else:
+            paras.append(flat_block)
+    flush()
+    return sections
+
+
+def build_knox():
+    body = gutenberg_body("knox-history.txt")
+    marks = [("Book First: 1422-1558", r"^BOOK FIRST\."), ("Book Second: 1558-1559", r"^BOOK SECOND\."),
+             ("Book Third: 1559-1561", r"^BOOK THIRD\."), ("Book Fourth: 1561-1564", r"^BOOK FOURTH\."),
+             ("Knox's Confession", r"^KNOX'S CONFESSION\.\["), ("The Book of Discipline", r"^THE BOOK OF DISCIPLINE\.\["),
+             ("Glossary", r"^GLOSSARY$"), ("", r"^INDEX\.$")]
+    starts = [re.search(pattern, body, re.M) for _, pattern in marks]
+    missing = [pattern for (_, pattern), m in zip(marks, starts) if not m]
+    assert not missing, f"Knox headings not found: {missing}"
+    sections = []
+    for i, (group, _) in enumerate(marks[:-1]):
+        chunk = body[starts[i].end():starts[i + 1].start()]
+        if group == "Glossary":
+            text = "\n".join(" ".join(line.split()) for line in chunk.split("\n"))
+            text = re.sub(r"\n{3,}", "\n\n", text).strip()
+            sections.append({"title": "Glossary of Scots words", "group": group, "text": text, "notes": []})
+            continue
+        # Drop what is left of the part's own heading line.
+        chunk = chunk.partition("\n")[2]
+        heading = r"\[Sidenote: (.*)\]$" if group.startswith("Book ") else r"((?:[IVXL]+\.|The Preface)[^.]{0,90}\.)(?:\[\d+\])?$"
+        if group == "Knox's Confession":
+            # Its headings read "Of God.--Cap. I."
+            heading = r"((?:The Preface|.{3,160}--Cap\. [IVXL]+)\.)(?:\[\d+\])?$"
+        sections += knox_sections(group, chunk, heading)
+    dump(OUT / "books" / "knox.json", {"sections": sections})
+    return len(sections)
+
+
 def main():
     shutil.rmtree(OUT, ignore_errors=True)
-    books = build_bible()
+    # "bible" is the WEB, whose book names and paragraph layout the app also relies on.
+    books = build_bible("webbe_usfm.zip", "eng-webbe", "bible")
+    build_bible("kjv_usfm.zip", "eng-kjv2006", "kjv")
     commentaries, profiles = build_commentaries()
     build_luther()
     commentaries.append({"id": "luther", "title": "Luther on Galatians",
                          "licence": "Public domain. Tr. Theodore Graebner. Source: Project Gutenberg.",
                          "books": ["GAL"]})
     build_institutes()
+    print(f"Knox: {build_knox()} sections")
     dump(OUT / "books" / "profiles.json", {"sections": sorted(profiles, key=lambda p: p["title"])})
     library = [
         {"id": "institutes", "title": "Institutes of the Christian Religion",
          "licence": "John Calvin, tr. John Allen. Public domain. Source: Project Gutenberg."},
         {"id": "luther", "title": "Luther: Commentary on Galatians",
          "licence": "Tr. Theodore Graebner. Public domain. Source: Project Gutenberg."},
+        {"id": "knox", "title": "Knox: History of the Reformation in Scotland",
+         "licence": "John Knox, ed. Cuthbert Lennox, with the Confession and Book of Discipline. "
+                    "Public domain in the USA. Source: Project Gutenberg."},
         {"id": "profiles", "title": "Tyndale: People and Places",
          "licence": "Tyndale Open Study Notes © Tyndale House Publishers. CC BY-SA 4.0."},
     ]

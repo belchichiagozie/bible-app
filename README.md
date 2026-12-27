@@ -7,20 +7,28 @@ A personal, offline Bible study app for macOS, Linux (AppImage) and Android, bui
 | | Source | Licence |
 |---|---|---|
 | World English Bible, British Edition | eBible.org | Public domain |
+| King James Version | eBible.org | Public domain in the USA; Crown rights in the UK |
 | Tyndale Open Study Notes, and people/place profiles | Free Use Bible API | CC BY-SA 4.0 |
 | Matthew Henry; Calvin's Commentaries; Jamieson, Fausset & Brown; Geneva notes | Free Use Bible API | Public domain |
+| John Gill; Keil & Delitzsch (Old Testament); Treasury of Scripture Knowledge | Free Use Bible API | Public domain |
+| John Knox, *History of the Reformation in Scotland*, with the Confession and Book of Discipline | Project Gutenberg | Public domain in the USA |
 | Luther on Galatians (Graebner, condensed translation) | Project Gutenberg | Public domain in the USA |
 | Calvin, *Institutes* (Allen translation), all four books | Project Gutenberg | Public domain in the USA |
 
 The Institutes' prefatory material and indexes are left out.
 
-## ESVUK
+## Translations
 
-ESVUK is copyrighted and is **not** bundled.
+The KJV and the World English Bible (British Edition) are built in. No other translation is
+included in the app or in this repository.
 
-- The **ESVUK ↗** button opens the current chapter on Bible Gateway (needs a connection).
-- If you hold a copy you are licensed to use, import it in Settings: USFM files, or text with
-  one verse per line (`John 3:16 For God…`). EPUB and PDF are not supported.
+To add your own, drop XML files onto the app window, choose them in Settings, or copy them into
+the folder Settings shows. Expected layout:
+
+    <bible><testament><book number="1"><chapter number="1"><verse number="1">…
+
+Books are numbered 1–66. The file name is the label: `EnglishNIVBible.xml` shows as NIV. Git
+ignores `*.xml`.
 
 ## Build
 
