@@ -282,8 +282,8 @@ async function search(query, scope) {
           if (!matches(text)) continue;
           hit(refName(id, c, v), snippet(text), () => {
             state.commentary = $('commentary').value = scope;
-            showTab('comm');
             go({ book: id, chapter: +c, verse: v });
+            showTab('comm'); // after go(), which switches phones to the Bible pane
           });
         }
       }
