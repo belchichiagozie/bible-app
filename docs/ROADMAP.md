@@ -10,11 +10,10 @@ Effort: S small, M medium, L large.
 
 ## Suggested next
 
-1. **Make notes safe** (S). Restore, Cancel and slow chapter loads can lose or misplace notes; see
-   the handoff.
-2. **Back up notes automatically** (M), for example to a file written through Rust.
+1. **Make notes safe** (S). Restore and Cancel can lose notes; see the handoff.
+2. **Back up notes automatically** (M), for example to a dated copy beside `marks.json`.
 3. **Search your own notes, and add bookmarks** (S).
-4. **Try the app on Android and Linux** (M). Needs the work pushed, and a permanent signing key so
+4. **Try the app on Android and Linux** (M). Needs the branch pushed, and a permanent signing key so
    that updates keep notes.
 
 ## Later
@@ -22,9 +21,9 @@ Effort: S small, M medium, L large.
 5. **Reading plans** (M): M'Cheyne, Bible in a year, with progress.
 6. **Notes, highlights and copying for a passage** (M), not one verse at a time.
 7. **Larger text everywhere and keyboard access** (M). The text size does not change menus, buttons
-   or search results, and verses cannot be reached by keyboard.
+   or search results, and verses cannot be reached by keyboard. Text on a page cannot be selected with the mouse either.
 8. **Word study** (L). Tap a word to see the Greek or Hebrew. The KJV USFM carries Strong's numbers,
-   which `clean_inline` currently discards; a free lexicon would be needed. XML translations have
+   which the converter in `content/src/bible.rs` currently discards; a free lexicon would be needed. XML translations have
    none.
 9. **The user's own commentaries and study Bibles** (L). They expect a mix of EPUB and PDF and asked
    to leave this for later. Matching notes to verses is the hard part, worst in PDFs.

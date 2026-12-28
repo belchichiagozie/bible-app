@@ -1,0 +1,6 @@
+[package]
+name = "package"
+description = "Builds the app to install: a Mac app, a Linux AppImage or an Android APK"
+version = "0.1.0"
+edition = "2024"
+publish = false

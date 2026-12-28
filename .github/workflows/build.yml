@@ -5,44 +5,61 @@ permissions:
   contents: read
 
 jobs:
+  # The texts, once for every build.
+  content:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo run --release --locked -p content -- fetch
+      - run: cargo run --release --locked -p content -- build
+      - uses: actions/upload-artifact@v4
+        with: { name: content, path: data/content.pack, retention-days: 1 }
+
   desktop:
+    needs: content
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-22.04, bundle: appimage, out: "src-tauri/target/release/bundle/appimage/*.AppImage" }
-          - { os: macos-latest, bundle: dmg, out: "src-tauri/target/release/bundle/dmg/*.dmg" }
+          - { os: ubuntu-22.04, bundle: appimage, out: "target/*.AppImage" }
+          - { os: macos-latest, bundle: dmg, out: "target/*.dmg" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: content, path: data }
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev file
+          sudo apt-get install -y pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev file desktop-file-utils
+          sudo curl -fsSL -o /usr/local/bin/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          sudo chmod +x /usr/local/bin/appimagetool
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo install tauri-cli --version '^2' --locked
-      - run: python3 -I scripts/fetch_content.py
-      - run: python3 -I scripts/build_content.py
-      - run: cargo tauri build --bundles ${{ matrix.bundle }}
+      - run: cargo run --locked -p package -- ${{ matrix.bundle }}
       - uses: actions/upload-artifact@v4
-        with: { name: "study-bible-${{ matrix.bundle }}", path: "${{ matrix.out }}" }
+        with: { name: "study-bible-${{ matrix.bundle }}", path: "${{ matrix.out }}", if-no-files-found: error }
 
   android:
+    needs: content
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: content, path: data }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-linux-android }
-      - run: cargo install tauri-cli --version '^2' --locked
-      - run: python3 -I scripts/fetch_content.py
-      - run: python3 -I scripts/build_content.py
+      - run: cargo install cargo-apk --locked
       - name: Build APK
+        # The key is new each time, so an update has to be installed afresh.
         run: |
-          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          cargo tauri android init
-          cargo tauri icon icon.png
-          cargo tauri android build --debug --apk --target aarch64
+          keytool -genkeypair -keystore apk.keystore -storepass studybible -alias key -keyalg RSA \
+            -validity 10000 -dname "CN=Study Bible"
+          export CARGO_APK_RELEASE_KEYSTORE="$PWD/apk.keystore" CARGO_APK_RELEASE_KEYSTORE_PASSWORD=studybible
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          cargo run --locked -p package -- apk
       - uses: actions/upload-artifact@v4
-        with: { name: study-bible-apk, path: "src-tauri/gen/android/app/build/outputs/apk/**/*.apk" }
+        with: { name: study-bible-apk, path: target/release/apk/study-bible.apk, if-no-files-found: error }

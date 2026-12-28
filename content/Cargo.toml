@@ -1,0 +1,15 @@
+[package]
+name = "content"
+description = "Downloads the source texts and converts them into the data the app embeds"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+brotli = "8"
+fancy-regex = "0.16"
+html-escape = "0.2"
+roxmltree = "0.21"
+serde_json = { version = "1", features = ["preserve_order"] }
+ureq = "3"
+zip = { version = "9", default-features = false, features = ["deflate"] }

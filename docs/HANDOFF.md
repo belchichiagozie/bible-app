@@ -1,64 +1,85 @@
 # Handoff, 2026-12-28
 
-## Just done: the five approved jobs
+## Just done
 
-The user chose these from a ranked list on 2026-12-28. All five are built and tested in the
-browser at both widths, and are merged into `main`.
+The user asked for these on 2026-12-28, tried them all and said "great this all works".
 
-1. **Search** shows the true total, with results folded by book when there are more than 60. It
-   treats curly and straight apostrophes alike and matches from the start of a word, so "love" no
-   longer finds "beloved" (442 verses in the KJV, not 546). It now covers commentary introductions,
-   library section titles, footnotes and proof texts, but not the Bible's own footnotes.
-2. **References**: ranges, lists, `jn 3 16`, `1st John`, `I Cor` and `Revelations` are understood.
-   Words in quotation marks match as a phrase of whole words.
-3. **The *Institutes***: footnote references are links. About a dozen notes keep some old-style
-   references as text: the Apocrypha, misprints and a few odd forms.
-4. **Search results open at the match**, marked, in the library and the commentaries.
-5. **Cited in the confessions**: a folded line at the top of the chosen verse's note in the
-   Commentary tab. It names the works covered and those without references.
+1. **The top bar was see-through.** Windows now say that they are not transparent, and macOS reports
+   them as opaque. The user looked at it and said "Looks right".
+2. **⌘T always opens a tab, ⌘N always a window, and ⇧⌘T reopens what was closed**, whatever the Mac's
+   tab setting. This replaced following that setting, which the user tried first. Opening, closing
+   and reopening were checked in real windows. *Not checked*, as the screen locked: ⌘T while the
+   window is minimised, and the blank spells (3) and separate windows once more on the final build.
 
-Nothing else is approved. Ask the user what comes next.
+3. **New tabs were sometimes blank for a second**, while the app was stuck painting the tab behind.
+   See `skip_covered_tabs`. In 20 openings, no tab was then blank for more than 34 ms.
+4. **Tabs are named after the open chapter**, such as "John 3".
+5. **The Dock showed the wrong icon** while the app ran: eframe put its own there.
 
-## Tell the user about these, but do not build them unasked
-
-They were offered with the list and the user did not choose them:
-
-- **Notes can be lost or misplaced.** Restore replaces newer notes with older ones without warning
-  (`Object.assign(marks, …)`). Esc or Cancel in the note box discards the text. While a chapter is
-  loading, `state` already names the new passage, so a tap on the old text saves the note under the
-  new one (reproduced: a note on John 3:16 saved as `ROM.8.16`). Until this is fixed, the user
-  should export before using Restore.
-- **There is no automatic backup.** Notes are only in the webview's `localStorage`.
-
-The rest of the list is in [ROADMAP.md](ROADMAP.md).
+**Testing real windows.** `tests/window.rs` has no real windows, so it cannot catch problems like these.
+What worked was a small throwaway program outside the repository that depends on this crate, wraps
+`Windows`, chooses menu items through `NSApplication.mainMenu`, and logs each `NSWindow`'s frame,
+`isOpaque` and `tabbedWindows`. Put it in an `.app` folder with its own identifier, and open it with
+`open -n --env STUDY_BIBLE_DATA=<scratch folder>`. `--args -AppleWindowTabbingMode manual` (or
+`always`) tries a tab setting without changing the Mac's. Results count only while the program is in
+front and the screen is unlocked: covered windows are not painted, and ⌘W needs a key window.
 
 ## Where things stand
 
-The app works on macOS. It has the KJV and WEB, nine commentaries, twelve library works (the
-*Institutes*, Luther on Galatians, Knox's *History*, Tyndale's people and places, and eight
-confessions and catechisms), search, highlights, notes and backup.
+Everything is committed and pushed on `feat/pure-rust`. The Tauri version is on `main`. The user has
+asked whether the branch is ready to merge; do not merge until they say so.
 
-Added on 2026-12-28, after commit `302d1a1`: the Back button, side-by-side translations, a study
-panel that hides and resizes, the confessions, and a Library shelf with grouped menus.
+The user asked for the whole project "in pure rust and not in tauri", keeping all functionality:
 
-This work is merged into `main` and pushed to GitHub (`belchichiagozie/bible-app`, private). The
-`feat/reader-library-confessions` branch is merged and can be deleted. Ask before pushing.
+- The app is drawn with egui; there is no webview, JavaScript or Python. See
+  [ARCHITECTURE.md](ARCHITECTURE.md).
+- The converted texts are byte for byte what the Python scripts made (690 files). Links, typed
+  references, searches and the user's five XML translations give the same results as before.
+- Notes, reading position and settings carry over from the Tauri version the first time the app
+  runs on the Mac. Translations stay in the same folder.
+- `src-tauri/` and `ui/` still exist on this Mac, ignored by Git (about 2.5 GB). They hold the last
+  Tauri app (`src-tauri/target/release/bundle/macos/`). The user was told they can go once they are
+  happy with the new version. Ask before deleting them.
 
-The user's own ESV, NASB, NIV, NLT and NKJV XML files are in the macOS translations folder. They
-are not in the repository or the app.
+They tried it on the Mac and said "i think that all works". Since then, at their request:
+
+- A Mac menu bar with New Window, import, export, restore, Settings and the study panel (⌘\).
+- Settings are not in the window on the Mac. Linux and Android keep the gear; the user expects them
+  to need their own answer later.
+- A panel symbol, always showing (they tried it showing only on hover and did not want that), and a
+  plain arrow for Back.
+- Tabs in the study panel stay on one line.
+- ⌘W closes the window and the app stays open; ⌘N opens another, "similarly to how a browser
+  functions".
+- A new icon: a brown Bible with a cross.
+
+All tests pass: 21 in `tests/window.rs`, 4 in `tests/same_as_before.rs`, and the carrying over of old
+notes.
+
+**Different from before:** text on a page cannot be selected with the mouse (Copy still copies a
+verse), and on Android files are opened with or shared to the app, as there is no file picker.
+
+## Tell the user about these, but do not build them unasked
+
+- **Notes can be lost.** Restore replaces newer notes with older ones without warning, and Esc or
+  Cancel in the note box discards the text. The user was offered a fix and said "Not now". (A note
+  can no longer land on the wrong verse while a chapter loads.)
+- **There is no automatic backup.**
+
+Asked for the next features, the assistant gave the list in [ROADMAP.md](ROADMAP.md), suggested
+starting with safer notes and automatic backups, and added reopening the last tabs at launch. The
+user has not chosen any.
 
 ## Not verified
 
-- **The Mac window by eye.** macOS has not granted Claude screen access. Back, side by side (ESV
-  with KJV) and the panel were run in a self-testing copy of the Mac app with its own identifier,
-  which wrote its results to a file. The confessions, the shelf and dragging the divider were only
-  tested in the browser.
-- **Back, with the user.** They reported it as not working; it had been greyed out after page
-  turns, which was changed. They have not said whether that was the problem.
-- **Drag-and-drop import and notes export** in the real app.
-- **Linux and Android**, including Android's Back gesture. The GitHub workflow had not been run
-  when this was written. The APK is signed with a fresh debug key each run, so updating means
-  uninstalling, which deletes notes.
+- **Android**: it compiles, but has never been packaged or run. Doubtful points are typing with the
+  on-screen keyboard, receiving files, export to Downloads and the Back button. `cargo-apk` has had
+  no release since 2023.
+- **Linux**: it compiles, but has never been packaged or run.
+- **The GitHub workflow** has been rewritten and not run.
+- **Import, export and restore from the menu bar.** They share their code with the buttons in
+  Settings. The other items were chosen by a program in real windows.
+- **A note being written when its window closes** is saved by `App::close`. No test covers that.
 
 ## Known limits
 
@@ -70,7 +91,8 @@ are not in the repository or the app.
 - Dort lacks the Rejection of Errors.
 - CCEL, the source of the Heidelberg, Belgic and Dort, asks to be contacted before its editions
   are republished. That matters if the app is ever shared publicly.
-- The `feat/knox-gill-kd-tsk` branch is merged and can be deleted.
+- The `feat/knox-gill-kd-tsk` and `feat/reader-library-confessions` branches are merged and can be
+  deleted.
 
 ## Working with this user
 

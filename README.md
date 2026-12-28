@@ -1,6 +1,6 @@
 # Study Bible
 
-A personal, offline Bible study app for macOS, Linux (AppImage) and Android, built with Tauri 2.
+A personal, offline Bible study app for macOS, Linux (AppImage) and Android, written in Rust with [egui](https://github.com/emilk/egui).
 
 ## What's in it
 
@@ -20,12 +20,16 @@ A personal, offline Bible study app for macOS, Linux (AppImage) and Android, bui
 
 The Institutes' prefatory material and indexes are left out.
 
+The app also carries egui's symbol fonts: Ubuntu (Ubuntu Font Licence), Noto Emoji (SIL Open Font
+Licence) and emoji-icon-font (MIT).
+
 ## Translations
 
 The KJV and the World English Bible (British Edition) are built in. No other translation is
 included in the app or in this repository.
 
-To add your own, drop XML files onto the app window, choose them in Settings, or copy them into
+To add your own, choose File → Import Translations… on a Mac, drop XML files onto the app window,
+choose them in Settings, or copy them into
 the folder Settings shows. Expected layout:
 
     <bible><testament><book number="1"><chapter number="1"><verse number="1">…
@@ -35,21 +39,22 @@ ignores `*.xml`.
 
 ## Build
 
-    python3 -I scripts/fetch_content.py    # once; downloads the sources
-    python3 -I scripts/build_content.py    # converts them into ui/data/
-    cargo tauri build                      # on the machine you are building for
+    cargo run --release -p content -- fetch    # once; downloads the sources
+    cargo run --release -p content -- build    # converts them into data/
+    cargo run -p package -- mac                # builds target/Study Bible.app
 
-Needs Rust and `cargo install tauri-cli --version '^2' --locked`.
-On this Mac the app is at `src-tauri/target/release/bundle/macos/Study Bible.app`.
+Needs only Rust. `package` also takes `dmg`, `appimage` and `apk`; the last two need more tools,
+listed at the top of `package/src/main.rs`.
 
 ### Linux and Android
 
 Push this folder to a GitHub repository (a private one is fine), then run the **build**
 workflow from the Actions tab. It produces an AppImage, a macOS DMG and an arm64 Android APK
-as downloadable artifacts. The workflow has not been run yet.
+as downloadable artifacts. The Rust version of the workflow has not been run yet.
 
 - AppImage: `chmod +x *.AppImage`, then run it.
-- Android: the APK is a debug build for sideloading. Each CI run signs with a new key, so
+- Android: the APK is for sideloading. To add a translation or restore notes, open the file from the
+  Files app with Study Bible. Each CI run signs with a new key, so
   you must uninstall before updating. **Export your notes first** (Settings → Export).
 
 ## Your notes

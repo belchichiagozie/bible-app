@@ -1,9 +1,11 @@
+/target/
+/data/
 content-raw/
-ui/data/
-src-tauri/target/
-src-tauri/gen/
 *.keystore
 # Bible translations are supplied by each user and must never be committed.
 *.xml
-!src-tauri/icons/**/*.xml
+!packaging/android/res/**/*.xml
 .DS_Store
+# Left over from the Tauri version, including its last built app.
+/src-tauri/
+/ui/
