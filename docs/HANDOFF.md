@@ -26,8 +26,9 @@ front and the screen is unlocked: covered windows are not painted, and ⌘W need
 
 ## Where things stand
 
-Everything is committed and pushed on `feat/pure-rust`. The Tauri version is on `main`. The user has
-asked whether the branch is ready to merge; do not merge until they say so.
+Everything is on `main`, here and on GitHub. `feat/pure-rust` was merged on 2026-12-28, when the user
+asked. The last commit of the Tauri version is `9ecb222`. With `src-tauri/` and `ui/` still here, do
+not check out that commit or an older one in this folder: Git would overwrite files in them.
 
 The user asked for the whole project "in pure rust and not in tauri", keeping all functionality:
 
@@ -91,8 +92,8 @@ user has not chosen any.
 - Dort lacks the Rejection of Errors.
 - CCEL, the source of the Heidelberg, Belgic and Dort, asks to be contacted before its editions
   are republished. That matters if the app is ever shared publicly.
-- The `feat/knox-gill-kd-tsk` and `feat/reader-library-confessions` branches are merged and can be
-  deleted.
+- The `feat/knox-gill-kd-tsk`, `feat/reader-library-confessions` and `feat/pure-rust` branches are
+  merged and can be deleted.
 
 ## Working with this user
 
