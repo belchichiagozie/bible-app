@@ -1,57 +1,23 @@
 # Handoff, 2026-12-28
 
-## Next: five jobs the user has approved
+## Just done: the five approved jobs
 
-The user chose these from a ranked list on 2026-12-28. Nothing here has been started. They are in
-a suggested order, not one the user set.
+The user chose these from a ranked list on 2026-12-28. All five are built and tested in the
+browser at both widths, and committed locally but **not pushed**: ask first.
 
-### 1. Fix search (`search()` in `ui/app.js`)
+1. **Search** shows the true total, with results folded by book when there are more than 60. It
+   treats curly and straight apostrophes alike and matches from the start of a word, so "love" no
+   longer finds "beloved" (442 verses in the KJV, not 546). It now covers commentary introductions,
+   library section titles, footnotes and proof texts, but not the Bible's own footnotes.
+2. **References**: ranges, lists, `jn 3 16`, `1st John`, `I Cor` and `Revelations` are understood.
+   Words in quotation marks match as a phrase of whole words.
+3. **The *Institutes***: footnote references are links. About a dozen notes keep some old-style
+   references as text: the Apocrypha, misprints and a few odd forms.
+4. **Search results open at the match**, marked, in the library and the commentaries.
+5. **Cited in the confessions**: a folded line at the top of the chosen verse's note in the
+   Commentary tab. It names the works covered and those without references.
 
-- **Results stop at 200, in Bible order**, so common words never reach the New Testament. In the
-  KJV "love" matches 546 verses and the 200th is Song of Solomon 5:10. Show the true total and a
-  way to reach the rest (counts per book, or "Show more"). The same limit applies to commentaries.
-- **Apostrophes.** `God's` finds nothing in the KJV, `God’s` finds 25. The KJV, WEB and the user's
-  NKJV use curly apostrophes; their ESV, NIV and NLT use straight ones, and the NASB nearly all
-  straight. Normalise both the query and the text.
-- **Matches inside words.** "art" finds "heart". Matching from the start of a word would fix that
-  and still let "love" find "loved".
-- Never searched at present: commentary introductions, library section titles, and footnotes or
-  proof texts.
-
-### 2. Verse ranges and phrases (`parseRef()` and `search()`)
-
-- `Philippians 4:6-7` and `Ps 23:1-3` are not recognised, so they run as a text search and find
-  nothing. Accept a hyphen or an en dash. `state.verse` holds one verse, so going to the first is
-  enough.
-- Also not recognised: `jn 3 16`, `1st John 1:9`, `Revelations 3:20`.
-- Text in quotation marks should match as a phrase. Today the quotes are searched for literally.
-- `linkify()` calls `parseRef()` too, so check that links in prose still work.
-
-### 3. Link the references in the *Institutes* (`scripts/build_content.py`)
-
-- About 3,600 references, all in the footnotes and none in the text, look like `Ephes. ii. 12.`
-  `linkify()` only knows `Eph 2:12`, so none are links.
-- Converting them at build time suits the pattern already there: see `schaff_ref()` and `roman()`.
-- The same notes cite Plato, Cicero and others (`Cic. lib. 1`), so convert only known Bible
-  abbreviations. The abbreviations are old ones, and the two volumes come from different files.
-
-### 4. Open a search result at the match
-
-- A library result opens at the top of its section (`openWork()` sets `scrollTop` to 0). The
-  longest *Institutes* section is about 174,000 characters. Scroll to the match and mark it.
-- `openWork()` is also used by the shelf, which should keep opening at the top.
-- Build any highlighting from text nodes with `el()`, never HTML.
-
-### 5. Show which confessions cite a verse
-
-- Tapping Romans 8:28 should show where the confessions cite it, with links that open the place.
-- Proof texts exist only for the Westminster Confession, Larger Catechism and Belgic Confession, in
-  each section's `notes`. The Canons of Dort have some references in their text. The Heidelberg,
-  Shorter Catechism, Thirty-Nine Articles and 1689 came without linked proofs, so say which works
-  are covered rather than implying the others are silent.
-- An index made by `build_content.py`, one file per Bible book, would avoid loading every
-  confession on each tap. Expand ranges: `Romans 1:19–20` should be found from verse 20.
-- Where to show it is open. Beneath the note in the Commentary tab is one option.
+Nothing else is approved. Ask the user what comes next.
 
 ## Tell the user about these, but do not build them unasked
 

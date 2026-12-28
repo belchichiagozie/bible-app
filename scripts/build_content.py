@@ -271,8 +271,42 @@ def institutes_volume_2():
     return out
 
 
-def build_institutes():
-    chapters = institutes_volume_1() + institutes_volume_2()
+# The abbreviations in the Institutes' footnotes, which also cite Plato, Cicero, the Fathers and the Apocrypha.
+OLD_BOOKS = dict(zip(CODES, """Gen,Genesis|Exod,Ex,Exodus|Lev,Levit|Numb,Num|Deut|Josh,Joshua|Judg,Judges|Ruth|1 Sam|2 Sam|
+    1 Kings|2 Kings|1 Chron|2 Chron|Ezra|Neh|Esther|Job|Psalm,Ps|Prov|Eccles,Eccl|Cant|Isaiah,Isa,Is|Jer,Jerem,Jeremiah|
+    Lam|Ezek,Ezekiel|Dan,Daniel|Hos,Hosea|Joel|Amos|Obad|Jonah|Micah,Mic|Nah|Hab|Zeph|Hag,Haggai|Zech|Mal|Matt|Mark|
+    Luke|John|Acts|Rom|1 Cor|2 Cor|Gal|Ephes,Eph|Phil,Philip|Col|1 Thess,1 Thes|2 Thess,2 Thes|1 Tim|2 Tim|Titus,Tit|
+    Philem|Heb,Hebrews|James|1 Peter,1 Pet|2 Peter,2 Pet|1 John|2 John|3 John|Jude|Rev""".replace("\n    ", "").split("|")))
+OLD_NAMES = {abbr: code for code, abbrs in OLD_BOOKS.items() for abbr in abbrs.split(",")}
+OLD_PLACE = r"([ivxlc]+)[.,:]? ?(\d+(?:(?:, ?|[-‐])\d+)*)"
+OLD_REF = re.compile(rf"(?<!\w)({'|'.join(sorted(OLD_NAMES, key=len, reverse=True))})[.,]? "
+                     rf"{OLD_PLACE}(?:[;,.] {OLD_PLACE})*(?!\w)")
+
+
+def modern_refs(text, names, verses):
+    """"Ephes. ii. 12; iv. 3" -> "Ephesians 2:12; 4:3", if the KJV has every verse named."""
+    def convert(m):
+        code = OLD_NAMES[m.group(1)]
+        places = [(roman(c.upper()), v) for c, v in re.findall(OLD_PLACE, m.group(0)[m.end(1) - m.start():])]
+        if any(int(v) not in verses[code].get(c, ()) for c, listed in places for v in re.findall(r"\d+", listed)):
+            return m.group(0)
+        return f"{names[code]} " + "; ".join(f"{c}:{v}" for c, v in places)
+    return OLD_REF.sub(convert, text)
+
+
+def kjv_verses():
+    """{"GEN": {1: {1, 2, ...}}}"""
+    found = {}
+    for code in CODES:
+        chapters = json.loads((OUT / "kjv" / f"{code}.json").read_text(encoding="utf-8"))
+        found[code] = {int(n): {v for p in c["p"] for v, _ in p["r"] if v} for n, c in chapters.items()}
+    return found
+
+
+def build_institutes(verses):
+    names = dict(zip(CODES, OSIS.values()))
+    chapters = [(*c, [modern_refs(n, names, verses) for n in notes])
+                for *c, notes in institutes_volume_1() + institutes_volume_2()]
     counts = {b: [c for bk, c, *_ in chapters if bk == b] for b in (1, 2, 3, 4)}
     for b, total in {1: 18, 2: 17, 3: 25, 4: 20}.items():
         assert counts[b] == list(range(1, total + 1)), f"Book {b}: got chapters {counts[b]}"
@@ -625,7 +659,72 @@ def build_articles():
     dump_confession("articles", {"sections": sections})
 
 
-def build_confessions():
+REF = re.compile(rf"(?<!\w)({'|'.join(sorted(OSIS.values(), key=len, reverse=True))}) "
+                 r"(\d+)(?!\w)(?::(\d+(?:(?:, ?|–|-)\d+(?::\d+)?(?![\w:]))*))?")
+
+
+def verses_cited(code, chapter, listed, verses):
+    """Every (chapter, verse) in "19–20", "26, 27", "19–2:3" or, with nothing listed, the whole chapter."""
+    if not listed and chapter not in verses[code] and len(verses[code]) == 1:  # "2 John 8"
+        chapter, listed = 1, str(chapter)
+    if not listed:
+        return [(chapter, v) for v in sorted(verses[code].get(chapter, ()))]
+    out, last = [], None
+    for mark, c, v in re.findall(r"(^|, ?|–|-)(?:(\d+):)?(\d+)", listed):
+        here = (int(c or (last[0] if last else chapter)), int(v))
+        if mark in ("–", "-"):
+            out += [(n, x) for n in range(last[0], here[0] + 1) for x in sorted(verses[code].get(n, ()))
+                    if last < (n, x) <= here]
+        elif here[1] in verses[code].get(here[0], ()):
+            out.append(here)
+        last = here
+    return out
+
+
+def build_citations(works, verses):
+    """An index from verse to confession: cited/<BOOK>.json, {chapter: {verse: [[work, section, label,
+    paragraph, text to mark]]}}. Returns the number of references found in each work."""
+    codes = dict(zip(OSIS.values(), CODES))
+    index, counts = {}, {}
+    for work in works:
+        sections = json.loads((OUT / "books" / f"{work}.json").read_text(encoding="utf-8"))["sections"]
+        for i, section in enumerate(sections):
+            paras = re.split(r"\n\n+", section["text"])
+            found = []  # (text holding references, label, paragraph, text to mark)
+            for note in section.get("notes", []):
+                proof = re.match(r"(Section|Q\.) (\d+) (\[\d+\]) ", note)
+                if not proof:
+                    found.append((note, "", 0, ""))
+                    continue
+                kind, number, mark = proof.groups()
+                start = next(n for n, t in enumerate(paras)
+                             if t.startswith(f"{number}. " if kind == "Section" else f"Q. {number}. "))
+                at = next((n for n in range(start, len(paras)) if mark in paras[n]), None)
+                assert at is not None, f"{work}: no place for {note}"
+                found.append((note[proof.end():], f"{kind} {number}", at, mark))
+            label = ""
+            for n, text in enumerate(paras):
+                heading = re.match(r"Article \d+(?=\.)|Q\. \d+(?=\.)", text)
+                label = heading.group(0) if heading else label
+                # In running text only a chapter and verse is surely a reference.
+                found += [(m.group(0), label, n, m.group(0)) for m in REF.finditer(text) if m.group(3)]
+            for text, label, para, mark in found:
+                for m in REF.finditer(text):
+                    counts[work] = counts.get(work, 0) + 1
+                    code = codes[m.group(1)]
+                    cited = verses_cited(code, int(m.group(2)), m.group(3), verses)
+                    if not cited:
+                        print(f"{work}, {section['title']}: no such verse, {m.group(0)}")
+                    for chapter, verse in cited:
+                        places = index.setdefault(code, {}).setdefault(chapter, {}).setdefault(verse, [])
+                        if [work, i, label, para, mark] not in places:
+                            places.append([work, i, label, para, mark])
+    for code in CODES:
+        dump(OUT / "cited" / f"{code}.json", index.get(code, {}))
+    return counts
+
+
+def build_confessions(verses):
     build_articles()
     build_heidelberg()
     build_belgic()
@@ -638,7 +737,7 @@ def build_confessions():
     schaff = ("Public domain. Source: Philip Schaff, The Creeds of Christendom, vol. 3, "
               "from the Christian Classics Ethereal Library (ccel.org).")
     creeds = "Public domain. Source: Creeds.json (github.com/NonlinearFruit/Creeds.json)."
-    return [{"id": i, "group": group, "title": t, "author": a, "year": y, "licence": licence} for i, t, a, y, licence in [
+    works = [{"id": i, "group": group, "title": t, "author": a, "year": y, "licence": licence} for i, t, a, y, licence in [
         ("belgic", "Belgic Confession", "Guido de Brès", "1561", schaff),
         ("heidelberg", "Heidelberg Catechism", "Zacharias Ursinus and others", "1563", schaff),
         ("articles", "Thirty-Nine Articles", "Church of England", "1571",
@@ -651,6 +750,10 @@ def build_confessions():
         ("shorter", "Westminster Shorter Catechism", "Westminster Assembly", "1647", creeds),
         ("baptist", "Second London Baptist Confession (1689)", "Particular Baptists", "1677, adopted 1689", creeds),
     ]]
+    counts = build_citations([w["id"] for w in works], verses)
+    for work in works:
+        work["cites"] = counts.get(work["id"], 0)
+    return works
 
 
 def main():
@@ -663,11 +766,12 @@ def main():
     commentaries.append({"id": "luther", "group": "Commentaries", "title": "Luther on Galatians",
                          "licence": "Public domain. Tr. Theodore Graebner. Source: Project Gutenberg.",
                          "books": ["GAL"]})
-    build_institutes()
+    verses = kjv_verses()
+    build_institutes(verses)
     print(f"Knox: {build_knox()} sections")
     dump(OUT / "books" / "profiles.json", {"sections": sorted(profiles, key=lambda p: p["title"])})
     # The app shows the groups in the order they first appear here.
-    library = build_confessions() + [
+    library = build_confessions(verses) + [
         {"id": "institutes", "group": "Theology", "title": "Institutes of the Christian Religion",
          "author": "John Calvin", "year": "1559",
          "licence": "John Calvin, tr. John Allen. Public domain. Source: Project Gutenberg."},

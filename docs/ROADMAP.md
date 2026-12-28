@@ -1,8 +1,7 @@
 # Roadmap
 
-The user has approved five jobs, set out in [HANDOFF.md](HANDOFF.md): search fixes, verse ranges
-and phrases, links in the *Institutes*, opening results at the match, and showing which confessions
-cite a verse. **Nothing below is approved:** confirm before building.
+The five jobs the user approved on 2026-12-28 are done; see [HANDOFF.md](HANDOFF.md).
+**Nothing below is approved:** confirm before building.
 
 The order comes from tests, a code review by a second agent and five simulated user interviews on
 2026-12-28. The interviews were invented personas, not evidence from real people.

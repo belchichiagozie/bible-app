@@ -100,7 +100,7 @@ const ALIASES = {
   gen: 'GEN', exod: 'EXO', ex: 'EXO', deut: 'DEU', dt: 'DEU', ps: 'PSA', psalm: 'PSA', psa: 'PSA', prov: 'PRO',
   eccles: 'ECC', song: 'SNG', songofsongs: 'SNG', isa: 'ISA', ezek: 'EZK', mt: 'MAT', matt: 'MAT', mk: 'MRK',
   mark: 'MRK', lk: 'LUK', jn: 'JHN', john: 'JHN', phil: 'PHP', philem: 'PHM', jas: 'JAS', rev: 'REV',
-  '1jn': '1JN', '2jn': '2JN', '3jn': '3JN', judg: 'JDG',
+  '1jn': '1JN', '2jn': '2JN', '3jn': '3JN', judg: 'JDG', revelations: 'REV',
 };
 
 function findBook(name) {
@@ -112,8 +112,12 @@ function findBook(name) {
   return hit ? hit.id : null;
 }
 
+const ORDINALS = [/^(?:1st|first|i)\s+(?=[a-z])/i, /^(?:2nd|second|ii)\s+(?=[a-z])/i, /^(?:3rd|third|iii)\s+(?=[a-z])/i];
+
+// "John 3:16", "jn 3 16", "1st John 1:9". Of a range or list, "Ps 23:1-3", the first verse.
 function parseRef(text) {
-  const m = text.trim().match(/^((?:[1-3]\s*)?[A-Za-z][A-Za-z .]*?)\.?\s*(\d+)(?:\s*[:.]\s*(\d+))?$/);
+  const plain = ORDINALS.reduce((t, re, i) => t.replace(re, `${i + 1} `), text.trim());
+  const m = plain.match(/^((?:[1-3]\s*)?[A-Za-z][A-Za-z .]*?)\.?\s*(\d+)(?:(?:\s*[:.]\s*|\s+)(\d+))?(?:\s*[-‐–—,]\s*\d+(?:\s*[:.]\s*\d+)?)*$/);
   const book = m && findBook(m[1]);
   if (!book) return null;
   const chapter = +m[2];
@@ -122,16 +126,26 @@ function parseRef(text) {
   return chapter >= 1 && chapter <= bookById(book).chapters ? { book, chapter, verse: +(m[3] || 0) } : null;
 }
 
-// Turn "Rom 3:23" inside prose into links.
+// Turn "Rom 3:23" inside prose into links, and "5:12" too in "Rom 3:23; 5:12".
 function linkify(text) {
   const out = [];
   const re = /\b((?:[1-3]\s)?[A-Z][a-z]+\.?)\s(\d{1,3}):(\d{1,3})/g;
+  const more = /((?:[-–]\d+(?![\d:])|,\s?\d+(?![\d:]))*[;,]\s)(\d{1,3}):(\d{1,3})(?!\d)/y;
   let last = 0, m;
   while ((m = re.exec(text))) {
-    const ref = parseRef(`${m[1]} ${m[2]}:${m[3]}`);
-    if (!ref) continue;
-    out.push(text.slice(last, m.index), el('a', { className: 'ref', textContent: m[0], onclick: () => go(ref) }));
-    last = re.lastIndex;
+    const book = m[1];
+    let ref = parseRef(`${book} ${m[2]}:${m[3]}`);
+    let start = m.index, label = m[0];
+    while (ref) {
+      const to = ref;
+      out.push(text.slice(last, start), el('a', { className: 'ref', textContent: label, onclick: () => go(to) }));
+      more.lastIndex = last = re.lastIndex = start + label.length;
+      const next = more.exec(text);
+      if (!next) break;
+      label = `${next[2]}:${next[3]}`;
+      start = last + next[1].length;
+      ref = parseRef(`${book} ${label}`);
+    }
   }
   out.push(text.slice(last));
   return out;
@@ -168,6 +182,81 @@ function tskLine(line) {
 const tskProse = (text) => [el('p', {}, ...text.split('\n').flatMap((line, i) => [i ? '\n' : '', ...tskLine(line)]))];
 
 const prose = (text) => text.split(/\n\n+/).map((p) => el('p', {}, ...linkify(p)));
+
+// ---------------------------------------------------------- finding text
+
+// Translations differ over curly and straight quotation marks. Lengths stay the same.
+const straighten = (text) => text.replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"');
+
+// A word matches from its start, so "love" finds "loved" but "art" not "heart".
+// A phrase in quotation marks matches whole words, whatever punctuation or note numbers lie between.
+function parseQuery(query) {
+  const terms = [];
+  for (const [, phrase, word] of straighten(query).matchAll(/"([^"]+)"|([^\s"]+)/g)) {
+    const words = (phrase || word).match(/[\p{L}\p{N}](?:[^\s]*[\p{L}\p{N}])?/gu);
+    if (!words) continue;
+    const body = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(?:[^\\p{L}\\p{N}]|\\[\\d+\\]|\\(\\d+\\))+');
+    terms.push(new RegExp(`(?<![\\p{L}\\p{N}])${body}${phrase ? '(?![\\p{L}\\p{N}])' : ''}`, 'giu'));
+  }
+  return terms;
+}
+
+function matches(text, terms) {
+  const plain = straighten(text);
+  return terms.every((term) => plain.search(term) >= 0);
+}
+
+// Where the terms stand closest together, as [start, end] pairs; and `all`, every place to mark.
+function locate(text, terms) {
+  const plain = straighten(text);
+  const hits = terms.flatMap((term, i) => [...plain.matchAll(term)].map((m) => [m.index, m.index + m[0].length, i]))
+    .sort((a, b) => a[0] - b[0]);
+  const latest = new Map();
+  let best = [], width = Infinity;
+  for (const hit of hits) {
+    latest.set(hit[2], hit);
+    if (latest.size < terms.length) continue;
+    const start = Math.min(...[...latest.values()].map((h) => h[0]));
+    if (hit[1] - start < width) { width = hit[1] - start; best = [...latest.values()]; }
+  }
+  best.sort((a, b) => a[0] - b[0]);
+  return { best, all: terms.length > 1 ? best : hits };
+}
+
+// Mark what `find` picks out of the source text inside `root`, and scroll to it.
+// `find` is given the text and returns the same as `locate`.
+function reveal(root, find) {
+  const nodes = [];
+  let text = '', block = null;
+  for (const source of root.matches('.source') ? [root] : root.querySelectorAll('.source')) {
+    const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const parent = node.parentElement.closest('p, h2');
+      if (parent !== block) text += '\n';
+      block = parent;
+      nodes.push([node, text.length]);
+      text += node.data;
+    }
+  }
+  const { best, all } = find(text);
+  if (!best.length) return;
+  let target = null;
+  for (const [node, start] of nodes) {
+    const end = start + node.length;
+    for (const [from, to] of all.filter((s) => s[0] < end && s[1] > start).reverse()) {
+      const part = node.splitText(Math.max(from, start) - start);
+      part.splitText(Math.min(to, end) - Math.max(from, start));
+      const mark = el('mark');
+      part.replaceWith(mark);
+      mark.append(part);
+      if (from === best[0][0] && from >= start) target = mark;
+    }
+  }
+  const folded = target.closest('details');
+  if (folded) folded.open = true;
+  target.scrollIntoView({ block: 'center' });
+}
 
 // ---------------------------------------------------------- reader
 
@@ -267,12 +356,60 @@ function paintMarks() {
 
 let commToken = 0;
 
+// The confessions that cite the chosen verse, folded up. Null if none does.
+async function citations() {
+  const places = state.verse && (await load(`cited/${state.book}`))[state.chapter]?.[state.verse];
+  if (!places) return null;
+  const seen = new Set();
+  const unique = places.filter(([work, section, label]) => {
+    const key = `${work} ${section} ${label}`;
+    return !seen.has(key) && seen.add(key);
+  });
+  const box = el('details', { className: 'cited' },
+    el('summary', { textContent: `Cited in the confessions (${unique.length})` }));
+  box.ontoggle = async () => {
+    if (!box.open || box.children.length > 1) return;
+    const list = el('div');
+    box.append(list);
+    for (const work of manifest.library.filter((w) => unique.some((p) => p[0] === w.id))) {
+      const { sections } = await load(`books/${work.id}`);
+      list.append(el('h5', { textContent: work.title }), ...unique.filter((p) => p[0] === work.id)
+        .map(([id, section, label, paragraph, mark]) => el('a', {
+          className: 'ref', href: '#', textContent: [sections[section].title, label].filter(Boolean).join(', '),
+          onclick: (e) => { e.preventDefault(); openCitation(id, section, paragraph, mark); },
+        })));
+    }
+    const covered = manifest.library.filter((w) => w.cites).map((w) => w.title);
+    const silent = manifest.library.filter((w) => w.cites === 0).map((w) => w.title);
+    list.append(el('p', { className: 'muted', textContent: `Covers the references in: ${covered.join(', ')}. `
+      + `The app’s copies of these give no references, so they may also draw on this verse: ${silent.join(', ')}.` }));
+  };
+  return box;
+}
+
+function openCitation(work, section, paragraph, mark) {
+  showTab('library');
+  openWork(work, section, () => {
+    if (!paragraph && !mark) return; // the whole article cites it
+    const para = $('worktext').children[paragraph];
+    para.classList.add('source');
+    reveal(para, (text) => {
+      const at = text.indexOf(mark);
+      const best = at < 0 ? [] : [[at, at + mark.length]];
+      return { best, all: best };
+    });
+    para.classList.remove('source');
+  });
+}
+
 async function renderCommentary() {
   const token = ++commToken;
   const resource = manifest.commentaries.find((c) => c.id === state.commentary);
   const body = $('commbody');
+  const cited = await citations();
+  if (token !== commToken) return;
   if (!resource.books.includes(state.book)) {
-    body.replaceChildren(el('p', { className: 'muted',
+    body.replaceChildren(cited || '', el('p', { className: 'muted',
       textContent: `${resource.title} has no notes on ${bookById(state.book).name}.` }));
     return;
   }
@@ -280,10 +417,13 @@ async function renderCommentary() {
   if (token !== commToken) return;
   const chapter = data.c[state.chapter];
   const out = el('div', { className: 'prose' });
-  const intro = (title, text, open) => text
-    && out.append(el('details', { open }, el('summary', { textContent: title }), ...prose(text)));
-  intro(`Introduction to ${bookById(state.book).name}`, data.i, state.chapter === 1 && !state.verse);
-  intro('Chapter introduction', chapter?.i, false);
+  // `at` lets a search result find its place: "book", "chapter" or the number of the entry.
+  const place = (at, node) => { node.dataset.at = at; return node; };
+  const source = (nodes) => el('div', { className: 'source' }, ...nodes);
+  const intro = (at, title, text, open) => text
+    && out.append(place(at, el('details', { open }, el('summary', { textContent: title }), source(prose(text)))));
+  intro('book', `Introduction to ${bookById(state.book).name}`, data.i, state.chapter === 1 && !state.verse);
+  intro('chapter', 'Chapter introduction', chapter?.i, false);
   const entries = chapter?.v || [];
   // A note covers its verse up to the next note.
   const active = [...entries].reverse().find(([v]) => v <= state.verse)?.[0];
@@ -293,8 +433,13 @@ async function renderCommentary() {
   for (const [i, [verse, text]] of entries.entries()) {
     const end = (entries[i + 1]?.[0] ?? verseCount + 1) - 1;
     const label = !verse ? 'Overview' : end > verse ? `Verses ${verse}–${end}` : `Verse ${verse}`;
-    out.append(el('div', { className: 'entry' + (state.verse && verse === active ? ' active' : '') },
-      el('h4', { textContent: label }), ...(resource.id === 'tsk' ? tskProse : prose)(text)));
+    out.append(place(i, el('div', { className: 'entry' + (state.verse && verse === active ? ' active' : '') },
+      el('h4', { textContent: label }), source((resource.id === 'tsk' ? tskProse : prose)(text)))));
+  }
+  if (cited) {
+    const heading = out.querySelector('.entry.active h4');
+    if (heading) heading.after(cited);
+    else out.prepend(cited);
   }
   if (!entries.length) out.append(el('p', { className: 'muted', textContent: 'No notes on this chapter.' }));
   out.append(el('p', { className: 'muted', textContent: resource.licence }));
@@ -316,10 +461,14 @@ function byGroup(items) {
 const option = (item) => el('option', { value: item.id, textContent: item.title });
 const optgroups = (items) => byGroup(items).map(([label, list]) => el('optgroup', { label }, ...list.map(option)));
 
-function openWork(id, section = state.places[id] || 0) { // carries on where you left off
+// Carries on where you left off. `then` may move to a place within the section.
+function openWork(id, section = state.places[id] || 0, then = null) {
   Object.assign(state, { work: id, section });
   save();
-  return renderLibrary().then(() => { $('study').scrollTop = 0; });
+  return Promise.resolve(renderLibrary()).then(() => {
+    $('study').scrollTop = 0;
+    if (then && state.work === id && state.section === section) then();
+  });
 }
 
 function renderShelf() {
@@ -363,10 +512,11 @@ async function renderLibrary() {
   });
   $('workbody').replaceChildren(el('div', { className: 'prose' },
     el('p', { className: 'muted', textContent: [about.title, about.author].filter(Boolean).join(', ') }),
-    el('h2', { textContent: s.title }),
+    el('h2', { className: 'source', textContent: s.title }),
     s.ref ? el('button', { textContent: 'Open passage', onclick: () => go({ book: s.ref[0], chapter: s.ref[1], verse: 0 }) }) : null,
-    ...prose(s.text),
-    s.notes?.length ? el('details', {}, el('summary', { textContent: data.notesTitle || 'Footnotes' }), ...s.notes.flatMap(prose)) : null,
+    el('div', { id: 'worktext', className: 'source' }, ...prose(s.text)),
+    s.notes?.length ? el('details', {}, el('summary', { textContent: data.notesTitle || 'Footnotes' }),
+      el('div', { className: 'source' }, ...s.notes.flatMap(prose))) : null,
     el('div', { className: 'row' }, turn(-1, '‹ Previous'), turn(1, 'Next ›')),
     el('p', { className: 'muted', textContent: about.licence })));
 }
@@ -389,64 +539,89 @@ const verseText = (chapter, verse) => chapter.p
   .flatMap((p) => p.r.filter((r) => r[0] === verse).map((r) => r[1]))
   .join(' ');
 
-const MAX_RESULTS = 200;
+const OPEN_RESULTS = 60; // above this, each book's results start folded up
 let searchToken = 0;
 
 async function search(query, scope) {
   const token = ++searchToken;
+  const stale = () => token !== searchToken;
   const box = $('results');
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (t) => { const low = t.toLowerCase(); return words.every((w) => low.includes(w)); };
-  const hits = [];
-  const full = () => hits.length >= MAX_RESULTS;
-  const snippet = (t) => {
-    const at = Math.max(0, t.toLowerCase().indexOf(words[0]) - 60);
-    return (at ? '…' : '') + t.slice(at, at + 180) + (at + 180 < t.length ? '…' : '');
+  const say = (textContent) => el('p', { className: 'muted', textContent });
+  const terms = parseQuery(query);
+  const groups = new Map(); // book, or part of a library work -> hits
+  let total = 0;
+  const hit = (group, title, text, onclick) => {
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push({ title, text, onclick });
+    total++;
   };
-  const hit = (title, text, onclick) => !full() && hits.push(
-    el('button', { className: 'card', onclick }, el('b', { textContent: title }), ' ', text));
+  const snippet = (text) => {
+    const at = Math.max(0, (locate(text, terms).best[0]?.[0] || 0) - 60);
+    return (at ? '…' : '') + text.slice(at, at + 180) + (at + 180 < text.length ? '…' : '');
+  };
+  const find = (text) => locate(text, terms);
   showPanel(true);
   showTab('results');
-  box.replaceChildren(el('p', { className: 'muted', textContent: 'Searching…' }));
+  if (!terms.length) { box.replaceChildren(say('Type a word to search for.')); return; }
+  box.replaceChildren(say('Searching…'));
 
   if (scope === 'bible') {
     for (const b of manifest.books) {
-      if (full()) break;
       const data = await bibleBook(b.id);
+      if (stale()) return;
       for (const [c, chapter] of Object.entries(data)) {
         const verses = new Set(chapter.p.filter((p) => p.k !== 'h').flatMap((p) => p.r.map((r) => r[0])));
         for (const v of verses) {
           const text = verseText(chapter, v);
-          if (matches(text)) hit(refName(b.id, c, v), text, () => go({ book: b.id, chapter: +c, verse: v }));
+          if (matches(text, terms)) hit(b.name, refName(b.id, c, v), text, () => go({ book: b.id, chapter: +c, verse: v }));
         }
       }
     }
   } else if (manifest.commentaries.some((c) => c.id === scope)) {
     for (const id of manifest.commentaries.find((c) => c.id === scope).books) {
-      if (full() || token !== searchToken) break;
       const data = await load(`comm/${scope}/${id}`);
+      if (stale()) return;
+      const { name } = bookById(id);
+      const check = (title, text, chapter, verse, at) => text && matches(text, terms) && hit(name, title, text, () => {
+        const shown = go({ book: id, chapter, verse, commentary: scope });
+        const current = visit;
+        showTab('comm'); // after go(), which switches phones to the Bible pane
+        shown.then(() => {
+          const place = $('commbody').querySelector(`[data-at="${at}"]`);
+          if (current === visit && place) reveal(place, find);
+        });
+      });
+      check(`Introduction to ${name}`, data.i, 1, 0, 'book');
       for (const [c, chapter] of Object.entries(data.c)) {
-        for (const [v, text] of chapter.v) {
-          if (!matches(text)) continue;
-          hit(refName(id, c, v), snippet(text), () => {
-            go({ book: id, chapter: +c, verse: v, commentary: scope });
-            showTab('comm'); // after go(), which switches phones to the Bible pane
-          });
-        }
+        check(`${refName(id, c)}, introduction`, chapter.i, +c, 0, 'chapter');
+        chapter.v.forEach(([v, text], i) => check(refName(id, c, v), text, +c, v, i));
       }
     }
   } else {
     const data = await load(`books/${scope}`);
+    if (stale()) return;
     data.sections.forEach((s, i) => {
-      if (matches(s.text)) hit(s.title, snippet(s.text), () => {
-        openWork(scope, i);
+      const text = [s.text, ...(s.notes || [])].join('\n');
+      if (matches(`${s.title}\n${text}`, terms)) hit(s.group || '', s.title, text, () => {
         showTab('library');
+        openWork(scope, i, () => reveal($('workbody'), find));
       });
     });
   }
-  if (token !== searchToken) return;
-  const count = full() ? `First ${MAX_RESULTS} results` : `${hits.length} result${hits.length === 1 ? '' : 's'}`;
-  box.replaceChildren(el('p', { className: 'muted', textContent: `${count} for “${query}”` }), ...hits);
+
+  const cards = (hits) => hits.map(({ title, text, onclick }) => el('button', { className: 'card', onclick },
+    el('b', { textContent: title }), ' ', scope === 'bible' ? text : snippet(text)));
+  const folded = ([group, hits]) => {
+    const details = el('details', {}, el('summary', { textContent: `${group} (${hits.length.toLocaleString('en-GB')})` }));
+    const fill = () => { if (details.children.length === 1) details.append(...cards(hits)); };
+    details.ontoggle = fill; // cards are made when first wanted: there may be thousands
+    if (total <= OPEN_RESULTS) { fill(); details.open = true; }
+    return details;
+  };
+  const tip = terms.length > 1 && !/["“”]/.test(query) ? ' Put quotation marks round words to find them as a phrase.' : '';
+  box.replaceChildren(
+    say(`${total.toLocaleString('en-GB')} result${total === 1 ? '' : 's'} for ${/["“”]/.test(query) ? query : `“${query}”`}.${tip}`),
+    ...(groups.size === 1 ? cards([...groups.values()][0]) : [...groups].map(folded)));
 }
 
 // ---------------------------------------------------------- navigation
@@ -513,7 +688,7 @@ function go({ book, chapter, verse = 0, commentary = state.commentary }, turning
   }
   syncBack();
   document.body.dataset.pane = 'read';
-  show({ book, chapter, verse, commentary });
+  return show({ book, chapter, verse, commentary });
 }
 
 async function onPop() {
