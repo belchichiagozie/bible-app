@@ -3,7 +3,7 @@
 ## Just done: the five approved jobs
 
 The user chose these from a ranked list on 2026-12-28. All five are built and tested in the
-browser at both widths, and committed locally but **not pushed**: ask first.
+browser at both widths, and are merged into `main`.
 
 1. **Search** shows the true total, with results folded by book when there are more than 60. It
    treats curly and straight apostrophes alike and matches from the start of a word, so "love" no
@@ -41,9 +41,8 @@ confessions and catechisms), search, highlights, notes and backup.
 Added on 2026-12-28, after commit `302d1a1`: the Back button, side-by-side translations, a study
 panel that hides and resizes, the confessions, and a Library shelf with grouped menus.
 
-This work is committed locally on the branch `feat/reader-library-confessions` and **not pushed**:
-the user asked for a commit only. `main` here and on GitHub (`belchichiagozie/bible-app`, private)
-is still at `302d1a1`, so a GitHub build would make the old app. Ask before merging or pushing.
+This work is merged into `main` and pushed to GitHub (`belchichiagozie/bible-app`, private). The
+`feat/reader-library-confessions` branch is merged and can be deleted. Ask before pushing.
 
 The user's own ESV, NASB, NIV, NLT and NKJV XML files are in the macOS translations folder. They
 are not in the repository or the app.
