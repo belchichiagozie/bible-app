@@ -14,6 +14,9 @@ A personal, offline Bible study app for macOS, Linux (AppImage) and Android, bui
 | John Knox, *History of the Reformation in Scotland*, with the Confession and Book of Discipline | Project Gutenberg | Public domain in the USA |
 | Luther on Galatians (Graebner, condensed translation) | Project Gutenberg | Public domain in the USA |
 | Calvin, *Institutes* (Allen translation), all four books | Project Gutenberg | Public domain in the USA |
+| Westminster Confession, Larger and Shorter Catechisms; Second London Baptist Confession (1689) | [Creeds.json](https://github.com/NonlinearFruit/Creeds.json) | Public domain |
+| Heidelberg Catechism, Belgic Confession, Canons of Dort (abridged), from Schaff's *Creeds of Christendom*, vol. 3 | [CCEL](https://ccel.org/ccel/schaff/creeds3) | Public domain; CCEL asks to be contacted before republishing its editions |
+| Thirty-Nine Articles, from the 1863 Book of Common Prayer | [Wikisource](https://en.wikisource.org/wiki/Book_of_Common_Prayer_(1863)/Articles_of_Religion) | Public domain text; transcription CC BY-SA 4.0, corrected in places |
 
 The Institutes' prefatory material and indexes are left out.
 

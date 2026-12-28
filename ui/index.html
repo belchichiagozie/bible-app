@@ -8,20 +8,25 @@
 </head>
 <body data-pane="read">
   <header>
+    <button id="back" title="Back" aria-label="Back" disabled>↩<span class="wide"> Back</span></button>
     <select id="book" aria-label="Book"></select>
     <select id="chapter" aria-label="Chapter"></select>
     <button id="prev" title="Previous chapter" aria-label="Previous chapter">‹</button>
     <button id="next" title="Next chapter" aria-label="Next chapter">›</button>
     <select id="version" aria-label="Translation"></select>
+    <select id="second" aria-label="Compare with another translation"></select>
     <form id="searchform">
       <input id="search" type="search" placeholder="Search, or go to John 3:16" aria-label="Search">
       <select id="scope" aria-label="Search in"></select>
     </form>
+    <button id="panel" class="wide" title="Show or hide the study panel (⌘\ or Ctrl+\)"></button>
     <button id="settings" title="Settings and backup" aria-label="Settings">⚙</button>
   </header>
 
   <main>
     <article id="reader" tabindex="0"></article>
+    <div id="divider" role="separator" aria-orientation="vertical" aria-label="Resize the study panel"
+      aria-valuemin="20" aria-valuemax="75" tabindex="0" title="Drag to resize. Double-click to reset."></div>
     <aside id="study">
       <nav class="tabs">
         <button data-tab="comm" class="on">Commentary</button>
@@ -34,9 +39,15 @@
         <div id="commbody"></div>
       </section>
       <section id="library" hidden>
-        <select id="work" aria-label="Work"></select>
-        <select id="section" aria-label="Section"></select>
-        <div id="workbody"></div>
+        <div id="shelf">
+          <input id="findwork" type="search" placeholder="Find a book or author" aria-label="Find a book or author">
+          <div id="shelfbody"></div>
+        </div>
+        <div id="work" hidden>
+          <button id="allbooks">‹ All books</button>
+          <select id="section" aria-label="Section"></select>
+          <div id="workbody"></div>
+        </div>
       </section>
       <section id="notes" hidden></section>
       <section id="results" hidden><p class="muted">Type in the search box and press Return.</p></section>

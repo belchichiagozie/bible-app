@@ -9,6 +9,7 @@ import urllib.request
 RAW = pathlib.Path(__file__).resolve().parent.parent / "content-raw"
 HELLOAO = "https://bible.helloao.org/api/c/{}/complete.json"
 PG = "https://www.gutenberg.org/cache/epub/{0}/pg{0}.txt"
+CREEDS = "https://raw.githubusercontent.com/NonlinearFruit/Creeds.json/master/creeds/{}.json"
 
 SOURCES = {
     "webbe_usfm.zip": "https://ebible.org/Scriptures/eng-webbe_usfm.zip",
@@ -25,6 +26,12 @@ SOURCES = {
     "luther-galatians.txt": PG.format(1549),
     "institutes-1.txt": PG.format(45001),
     "institutes-2.txt": PG.format(64392),
+    "westminster-confession.json": CREEDS.format("westminster_confession_of_faith"),
+    "westminster-larger.json": CREEDS.format("westminster_larger_catechism"),
+    "westminster-shorter.json": CREEDS.format("westminster_shorter_catechism"),
+    "baptist-1689.json": CREEDS.format("london_baptist_1689"),
+    "schaff-creeds-3.xml": "https://ccel.org/ccel/s/schaff/creeds3.xml",
+    "articles-1863.html": "https://en.wikisource.org/wiki/Book_of_Common_Prayer_(1863)/Articles_of_Religion",
 }
 
 

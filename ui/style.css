@@ -26,21 +26,41 @@ button, select, input, textarea {
   border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-height: 34px;
 }
 button, select, .filebtn { cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
 button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 header { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
 #searchform { display: flex; gap: 6px; flex: 1; min-width: 220px; }
 #search { flex: 1; min-width: 0; }
 #scope { max-width: 14em; }
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 9px clamp(280px, var(--study, 46%), 100% - 320px); }
 #reader, #study { overflow-y: auto; min-height: 0; }
 #reader { padding: 24px max(20px, calc((100% - 38em) / 2)) 96px; font: var(--size)/1.7 "Iowan Old Style", Palatino, Georgia, serif; }
-#study { border-left: 1px solid var(--line); background: var(--panel); }
+#divider { cursor: col-resize; touch-action: none; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+#divider:hover, #divider:focus-visible, #divider.dragging { background-size: 5px 100%; outline: 0; }
+@media (min-width: 801px) {
+  body[data-panel="hidden"] main { grid-template-columns: minmax(0, 1fr); }
+  body[data-panel="hidden"] :is(#study, #divider) { display: none; }
+}
+#study { background: var(--panel); }
 h1 { font-size: 1.5em; margin: 0 0 .8em; }
 h2 { font-size: 1.05em; font-style: italic; margin: 1.4em 0 .4em; }
 #reader p { margin: 0 0 .8em; }
 #reader p.q { margin: 0; padding-left: 1.5em; }
 #reader p.q.l2 { padding-left: 3em; }
 #reader p.q + p:not(.q) { margin-top: .8em; }
+/* Two translations: a row per verse, side by side where there is room, else stacked. */
+#reader { container-type: inline-size; }
+#reader.compare { padding-left: max(20px, calc((100% - 64em) / 2)); padding-right: max(20px, calc((100% - 64em) / 2)); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.4em; margin-bottom: .6em; }
+#reader .pair p { margin: 0; }
+#reader .pair h2 { margin-top: .4em; }
+.pair.labels { position: sticky; top: -24px; /* over the reader's padding */ background: var(--bg); border-bottom: 1px solid var(--line); padding: 4px 0; z-index: 1; }
+.pair.labels > div, .pair > [data-label]::before { color: var(--accent); font: 600 13px/1.6 system-ui, sans-serif; }
+@container (max-width: 26em) {
+  .pair { grid-template-columns: minmax(0, 1fr); gap: .4em; margin-bottom: 1.2em; }
+  .pair.labels { display: none; }
+  .pair > [data-label]::before { content: attr(data-label); display: block; }
+}
 .v { cursor: pointer; border-radius: 3px; }
 .v sup { color: var(--accent); font: 600 .6em system-ui, sans-serif; margin-right: .25em; }
 .v.sel { text-decoration: underline dotted var(--accent); text-underline-offset: 4px; }
@@ -53,7 +73,10 @@ h2 { font-size: 1.05em; font-style: italic; margin: 1.4em 0 .4em; }
 .tabs button { flex: 1; border: 0; border-radius: 0; background: none; border-bottom: 2px solid transparent; }
 .tabs button.on { border-bottom-color: var(--accent); font-weight: 600; }
 #study section { padding: 14px 18px 96px; }
-#study section > select { width: 100%; margin-bottom: 8px; }
+#study section select, #findwork { width: 100%; margin-bottom: 8px; }
+#allbooks { margin-bottom: 8px; }
+#shelf h3 { margin: 1.2em 0 .5em; font-size: 1em; }
+.card small { display: block; color: var(--muted); }
 .prose { font: calc(var(--size) - 1px)/1.65 "Iowan Old Style", Palatino, Georgia, serif; }
 .prose p { margin: 0 0 .8em; white-space: pre-line; }
 .entry { border-left: 3px solid transparent; padding-left: 10px; margin-bottom: 1.2em; }
@@ -82,11 +105,11 @@ dialog label { display: block; margin-bottom: 8px; }
 #translations li { margin-bottom: 6px; }
 footer.mobile { display: none; }
 @media (max-width: 800px) {
+  .wide, #divider { display: none; }
   main { grid-template-columns: minmax(0, 1fr); }
   #searchform { flex-basis: calc(100% - 52px); }
   #scope { max-width: 40%; }
   body[data-pane="read"] #study, body[data-pane="study"] #reader { display: none; }
-  #study { border-left: 0; }
   footer.mobile { display: flex; border-top: 1px solid var(--line); }
   footer.mobile button { flex: 1; border: 0; border-radius: 0; padding: 12px; }
   #versebar { bottom: 64px; }

@@ -26,10 +26,10 @@ Book IDs are the 66 USFM codes (`GEN` … `REV`), in order. XML files number the
 
 | Path under `ui/data/` | Shape |
 |---|---|
-| `manifest.json` | `{books:[{id,name,chapters}], commentaries:[{id,title,licence,books}], library:[{id,title,licence}]}` |
+| `manifest.json` | `{books:[{id,name,chapters}], commentaries:[{id,group,title,licence,books}], library:[{id,group,title,author,year,licence}]}` |
 | `bible/<BOOK>.json` (WEB), `kjv/<BOOK>.json` | `{"1": {p:[{k,l,r:[[verse,text]]}], n:[[verse,footnote]]}}` |
 | `comm/<id>/<BOOK>.json` | `{i: intro, c:{"1":{i, v:[[verse,text]]}}}` |
-| `books/<id>.json` | `{sections:[{title, group?, text, notes?, ref?}]}` |
+| `books/<id>.json` | `{notesTitle?, sections:[{title, group?, text, notes?, ref?}]}` |
 
 In a chapter, `k` is `p` (prose), `q` (poetry) or `h` (heading, verse 0) and `l` is the indent
 level. A verse can have runs in several paragraphs, so collect them all (`verseText`). Counting
@@ -54,13 +54,31 @@ into headings. The root `status` or `translation` attribute is shown as the copy
 On macOS the folder is `~/Library/Application Support/org.personal.studybible/translations`.
 The window sets `dragDropEnabled: false` so that HTML drag-and-drop receives files.
 
+`state.second` is the translation being compared, or empty. `comparison()` then draws one row per
+verse (`byVerse`), side by side or stacked by a container query on `#reader`. Paragraphs are split
+at verses there. Search uses `state.version` only; Copy uses the translation that was tapped.
+
+## Back
+
+All jumps go through `go()`, which pushes an entry on the browser's `history`, so Android's Back
+gesture should follow it too. Each entry holds `{depth, from, place}`; `place` (passage, scroll,
+study tab, phone pane) is filled in on leaving. A run of page turns shares one entry, marked
+`turning`, so Back returns to where the run began. The trail is not kept when the app closes.
+
+## Study panel
+
+Above 800px the panel can be hidden (`showPanel`) and resized by dragging `#divider`
+(`resizePanel`, a percentage of the window, kept usable by the `clamp` in `style.css`).
+`holdPlace` keeps the top verse still while the text reflows. Searching shows the panel again.
+Phones ignore all this and use the footer buttons.
+
 ## State on the device
 
 | Key | Contents |
 |---|---|
-| `localStorage.state` | book, chapter, verse, translation, commentary, library position |
+| `localStorage.state` | book, chapter, verse, translation, compared translation, commentary, library position |
 | `localStorage.marks` | `{"JHN.3.16": {hl: "y"|"g"|"b", note}}`, independent of translation |
-| `localStorage.settings` | text size, theme |
+| `localStorage.settings` | text size, theme, panel width, panel hidden |
 
 The notes backup exports `marks` only.
 
@@ -69,7 +87,14 @@ The notes backup exports `marks` only.
 - **Commentary from bible.helloao.org:** add it to `SOURCES` in `fetch_content.py` and to
   `COMMENTARIES` in `build_content.py`. The app picks it up from the manifest.
 - **Library work:** write a `build_x()` that dumps `books/x.json`, and add it to `library` in
-  `main()`.
+  `main()`, with a `group`. The Library shelf and the menus show groups in the order they first
+  appear; a new group needs no app change.
+- **Confession:** `build_confessions()`. Creeds.json files go through `build_chapters` or
+  `build_questions`. Check each text's translation first: that project calls everything public
+  domain, but its Heidelberg and Belgic are modern versions with no translator named, so the app
+  uses Schaff's. `MISPRINTS` lists corrections to the digital copies.
+
+`state.work` is empty on the shelf. `state.places` remembers the section reached in each work.
 
 Treasury of Scripture Knowledge has its own reference abbreviations (`Jud` is Judges there),
 handled by `tskLine` in `app.js`.

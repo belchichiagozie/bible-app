@@ -16,7 +16,7 @@ function el(tag, props = {}, ...children) {
 }
 
 const state = Object.assign(
-  { book: 'JHN', chapter: 1, verse: 0, version: 'web', commentary: 'tyndale', work: 'institutes', section: 0 },
+  { book: 'JHN', chapter: 1, verse: 0, version: 'web', second: '', commentary: 'tyndale', work: '', section: 0, places: {} },
   store.get('state', {}),
 );
 const marks = store.get('marks', {}); // "JHN.3.16" -> {hl, note}
@@ -47,8 +47,8 @@ let files = []; // XML translations on this device
 const opened = new Map(); // file name -> parsed translation
 const laidOut = new WeakMap();
 
-const isFile = () => !BUILT_IN[state.version];
-const versionLabel = () => BUILT_IN[state.version]?.label || Translations.label(state.version);
+const versionLabel = (version) => BUILT_IN[version]?.label || Translations.label(version);
+const versionNotice = async (version) => (BUILT_IN[version] || await translation(version)).notice;
 
 function translation(name) {
   if (!opened.has(name)) {
@@ -81,9 +81,9 @@ function layOut(chapter, guide) {
   return out;
 }
 
-async function bibleBook(code) {
-  if (!isFile()) return load(`${BUILT_IN[state.version].folder}/${code}`);
-  const book = (await translation(state.version)).books[code] || {};
+async function bibleBook(code, version = state.version) {
+  if (BUILT_IN[version]) return load(`${BUILT_IN[version].folder}/${code}`);
+  const book = (await translation(version)).books[code] || {};
   if (!laidOut.has(book)) {
     const guide = await load(`bible/${code}`);
     laidOut.set(book, Object.fromEntries(Object.entries(book)
@@ -174,20 +174,10 @@ const prose = (text) => text.split(/\n\n+/).map((p) => el('p', {}, ...linkify(p)
 const refName = (book, chapter, verse) => `${bookById(book).name} ${chapter}${verse ? ':' + verse : ''}`;
 let renderToken = 0;
 
-async function renderReader() {
-  const token = ++renderToken;
-  const data = await bibleBook(state.book);
-  if (token !== renderToken) return;
-  const chapter = data[state.chapter];
-  const reader = $('reader');
-  reader.replaceChildren(el('h1', { textContent: refName(state.book, state.chapter) }));
-  if (!chapter) {
-    reader.append(el('p', { className: 'muted', textContent: 'This translation does not include this chapter.' }));
-    return;
-  }
+function paragraphs(paras) {
   const seen = new Set();
-  for (const para of chapter.p) {
-    if (para.k === 'h') { reader.append(el('h2', { textContent: para.r[0][1] })); continue; }
+  return paras.map((para) => {
+    if (para.k === 'h') return el('h2', { textContent: para.r[0][1] });
     const p = el('p', { className: para.k === 'q' ? `q l${para.l}` : '' });
     for (const [verse, text] of para.r) {
       const span = el('span', { className: 'v' });
@@ -196,15 +186,69 @@ async function renderReader() {
       span.append(text);
       p.append(span, ' ');
     }
-    reader.append(p);
+    return p;
+  });
+}
+
+// Split a chapter into verse -> paragraphs. A heading goes with the verse after it,
+// or the one before when it closes the chapter (the KJV's notes on where a letter was written).
+function byVerse(chapter) {
+  const verses = new Map();
+  let headings = [];
+  for (const para of chapter.p) {
+    if (para.k === 'h') { headings.push(para); continue; }
+    for (const run of para.r) {
+      if (!verses.has(run[0])) verses.set(run[0], []);
+      const parts = verses.get(run[0]);
+      parts.push(...headings, { ...para, r: [run] });
+      headings = [];
+    }
   }
-  if (chapter.n.length) {
-    reader.append(el('div', { className: 'footnotes' },
-      ...chapter.n.map(([v, t]) => el('div', { textContent: `${v ? v + ' ' : ''}${t}` }))));
-  }
-  const notice = isFile() ? (await translation(state.version)).notice : BUILT_IN[state.version].notice;
+  if (verses.size) [...verses.values()].pop().push(...headings);
+  return verses;
+}
+
+function comparison(versions, chapters) {
+  const columns = chapters.map((chapter) => (chapter ? byVerse(chapter) : new Map()));
+  const verses = [...new Set(columns.flatMap((c) => [...c.keys()]))].sort((a, b) => a - b);
+  const cell = (version, parts) => {
+    const div = el('div', {}, ...(parts ? paragraphs(parts)
+      : [el('p', { className: 'muted', textContent: 'Not in this translation' })]));
+    Object.assign(div.dataset, { version, label: versionLabel(version) });
+    return div;
+  };
+  return [
+    el('div', { className: 'pair labels' }, ...versions.map((v) => el('div', { textContent: versionLabel(v) }))),
+    ...verses.map((verse) => el('div', { className: 'pair' },
+      ...versions.map((version, i) => cell(version, columns[i].get(verse))))),
+  ];
+}
+
+async function renderReader() {
+  const token = ++renderToken;
+  const versions = [state.version, state.second].filter(Boolean);
+  const books = await Promise.all(versions.map((v) => bibleBook(state.book, v)));
+  const notices = await Promise.all(versions.map(versionNotice));
   if (token !== renderToken) return;
-  reader.append(el('div', { className: 'footnotes', textContent: notice }));
+  const chapters = books.map((book) => book[state.chapter]);
+  const reader = $('reader');
+  const comparing = versions.length > 1;
+  reader.classList.toggle('compare', comparing);
+  reader.replaceChildren(el('h1', { textContent: refName(state.book, state.chapter) }));
+  if (!chapters.some(Boolean)) {
+    reader.append(el('p', { className: 'muted', textContent: comparing
+      ? 'Neither translation includes this chapter.' : 'This translation does not include this chapter.' }));
+    return;
+  }
+  reader.append(...(comparing ? comparison(versions, chapters) : paragraphs(chapters[0].p)));
+  versions.forEach((version, i) => {
+    const notes = chapters[i]?.n || [];
+    if (!notes.length) return;
+    reader.append(el('div', { className: 'footnotes' },
+      comparing ? el('strong', { textContent: versionLabel(version) }) : null,
+      ...notes.map(([v, t]) => el('div', { textContent: `${v ? v + ' ' : ''}${t}` }))));
+  });
+  reader.append(el('div', { className: 'footnotes' }, ...notices.map((textContent) => el('div', { textContent }))));
   paintMarks();
   const target = state.verse && reader.querySelector(`.v[data-v="${state.verse}"]`);
   if (target) target.scrollIntoView({ block: 'center' });
@@ -262,8 +306,41 @@ async function renderCommentary() {
 
 // ---------------------------------------------------------- library
 
+// Items by their manifest group, in the order the groups first appear.
+function byGroup(items) {
+  const groups = new Map();
+  for (const item of items) groups.set(item.group, [...(groups.get(item.group) || []), item]);
+  return [...groups];
+}
+
+const option = (item) => el('option', { value: item.id, textContent: item.title });
+const optgroups = (items) => byGroup(items).map(([label, list]) => el('optgroup', { label }, ...list.map(option)));
+
+function openWork(id, section = state.places[id] || 0) { // carries on where you left off
+  Object.assign(state, { work: id, section });
+  save();
+  return renderLibrary().then(() => { $('study').scrollTop = 0; });
+}
+
+function renderShelf() {
+  const words = $('findwork').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = manifest.library.filter((w) => {
+    const text = `${w.title} ${w.author} ${w.group}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  $('shelfbody').replaceChildren(...(found.length
+    ? byGroup(found).flatMap(([group, works]) => [el('h3', { textContent: group }),
+        ...works.map((w) => el('button', { className: 'card', onclick: () => openWork(w.id) },
+          el('b', { textContent: w.title }),
+          el('small', { textContent: [w.author, w.year].filter(Boolean).join(', ') })))])
+    : [el('p', { className: 'muted', textContent: 'No book matches that.' })]));
+}
+
 async function renderLibrary() {
   const work = state.work;
+  $('shelf').hidden = !!work;
+  $('work').hidden = !work;
+  if (!work) return renderShelf();
   const data = await load(`books/${work}`);
   if (work !== state.work) return;
   const select = $('section');
@@ -276,18 +353,22 @@ async function renderLibrary() {
   });
   state.section = Math.min(state.section, data.sections.length - 1);
   select.value = state.section;
+  state.places[work] = state.section;
+  save();
+  const about = manifest.library.find((w) => w.id === work);
   const s = data.sections[state.section];
   const turn = (step, label) => el('button', {
     textContent: label, disabled: !data.sections[state.section + step],
     onclick: () => { state.section += step; save(); renderLibrary().then(() => { $('study').scrollTop = 0; }); },
   });
   $('workbody').replaceChildren(el('div', { className: 'prose' },
+    el('p', { className: 'muted', textContent: [about.title, about.author].filter(Boolean).join(', ') }),
     el('h2', { textContent: s.title }),
     s.ref ? el('button', { textContent: 'Open passage', onclick: () => go({ book: s.ref[0], chapter: s.ref[1], verse: 0 }) }) : null,
     ...prose(s.text),
-    s.notes?.length ? el('details', {}, el('summary', { textContent: 'Footnotes' }), ...s.notes.flatMap(prose)) : null,
+    s.notes?.length ? el('details', {}, el('summary', { textContent: data.notesTitle || 'Footnotes' }), ...s.notes.flatMap(prose)) : null,
     el('div', { className: 'row' }, turn(-1, '‹ Previous'), turn(1, 'Next ›')),
-    el('p', { className: 'muted', textContent: manifest.library.find((w) => w.id === work).licence })));
+    el('p', { className: 'muted', textContent: about.licence })));
 }
 
 // ---------------------------------------------------------- notes & search
@@ -324,6 +405,7 @@ async function search(query, scope) {
   };
   const hit = (title, text, onclick) => !full() && hits.push(
     el('button', { className: 'card', onclick }, el('b', { textContent: title }), ' ', text));
+  showPanel(true);
   showTab('results');
   box.replaceChildren(el('p', { className: 'muted', textContent: 'Searching…' }));
 
@@ -347,8 +429,7 @@ async function search(query, scope) {
         for (const [v, text] of chapter.v) {
           if (!matches(text)) continue;
           hit(refName(id, c, v), snippet(text), () => {
-            state.commentary = $('commentary').value = scope;
-            go({ book: id, chapter: +c, verse: v });
+            go({ book: id, chapter: +c, verse: v, commentary: scope });
             showTab('comm'); // after go(), which switches phones to the Bible pane
           });
         }
@@ -358,11 +439,8 @@ async function search(query, scope) {
     const data = await load(`books/${scope}`);
     data.sections.forEach((s, i) => {
       if (matches(s.text)) hit(s.title, snippet(s.text), () => {
-        Object.assign(state, { work: scope, section: i });
-        $('work').value = scope;
-        save();
+        openWork(scope, i);
         showTab('library');
-        renderLibrary();
       });
     });
   }
@@ -380,6 +458,12 @@ function syncPickers() {
   $('chapter').replaceChildren(...Array.from({ length: bookById(state.book).chapters },
     (_, i) => el('option', { value: i + 1, textContent: i + 1 })));
   $('chapter').value = state.chapter;
+  // Keep commentaries that say nothing on this book out of the way.
+  const covers = (c) => c.books.includes(state.book);
+  const others = manifest.commentaries.filter((c) => !covers(c));
+  $('commentary').replaceChildren(...optgroups(manifest.commentaries.filter(covers)),
+    ...(others.length ? [el('optgroup', { label: `Nothing on ${bookById(state.book).name}` }, ...others.map(option))] : []));
+  $('commentary').value = state.commentary;
 }
 
 function showTab(name) {
@@ -387,17 +471,74 @@ function showTab(name) {
   for (const s of document.querySelectorAll('#study section')) s.hidden = s.id !== name;
   document.body.dataset.pane = 'study';
   if (name === 'notes') renderNotes();
-  if (name === 'library') renderLibrary();
+  return name === 'library' ? renderLibrary() : null;
 }
 
-function go({ book, chapter, verse = 0 }) {
-  Object.assign(state, { book, chapter, verse });
+// Back uses the browser's own history, so Android's Back gesture can follow it too.
+// Each history entry holds {depth, from, place, turning}; its place is filled in on leaving it.
+let visit = 0;
+let ignorePop = false;
+
+const herePlace = () => ({
+  book: state.book, chapter: state.chapter, verse: state.verse,
+  commentary: state.commentary, work: state.work, section: state.section,
+  pane: document.body.dataset.pane,
+  tab: document.querySelector('.tabs button.on').dataset.tab,
+  readerTop: $('reader').scrollTop, studyTop: $('study').scrollTop,
+});
+
+function syncBack() {
+  const { depth = 0, from } = history.state || {};
+  $('back').disabled = !depth;
+  $('back').title = depth ? `Back to ${from}` : 'Back';
+  $('back').setAttribute('aria-label', $('back').title);
+}
+
+function show({ book, chapter, verse, commentary }) {
+  visit++;
+  Object.assign(state, { book, chapter, verse, commentary });
   save();
   syncPickers();
   hideBar();
+  return Promise.all([renderReader(), renderCommentary()]);
+}
+
+// Every move is a step for Back, except that a run of page turns counts as one.
+function go({ book, chapter, verse = 0, commentary = state.commentary }, turning = false) {
+  const moved = book !== state.book || chapter !== state.chapter || verse !== state.verse;
+  if (moved && !(turning && history.state?.turning)) {
+    const depth = history.state?.depth || 0;
+    history.replaceState({ ...history.state, depth, place: herePlace() }, '');
+    history.pushState({ depth: depth + 1, from: refName(state.book, state.chapter, state.verse), turning }, '');
+  }
+  syncBack();
   document.body.dataset.pane = 'read';
-  renderReader();
-  renderCommentary();
+  show({ book, chapter, verse, commentary });
+}
+
+async function onPop() {
+  if (ignorePop) { ignorePop = false; return; }
+  // Moving away under an open dialog could save a note on the wrong verse.
+  if (document.querySelector('dialog[open]')) {
+    $('setdlg').close();
+    ignorePop = true;
+    history.forward();
+    return;
+  }
+  history.replaceState({ ...history.state, turning: false }, ''); // the next page turn is a new run
+  syncBack();
+  const place = history.state.place;
+  if (!place) return;
+  if (place.tab === 'library') {
+    Object.assign(state, { work: place.work, section: place.section });
+  }
+  const shown = show(place);
+  const current = visit;
+  await Promise.all([shown, showTab(place.tab)]);
+  if (current !== visit) return;
+  document.body.dataset.pane = place.pane;
+  $('reader').scrollTop = place.readerTop;
+  $('study').scrollTop = place.studyTop;
 }
 
 function step(delta) {
@@ -405,7 +546,7 @@ function step(delta) {
   let chapter = state.chapter + delta;
   if (chapter < 1) { if (!i) return; chapter = manifest.books[--i].chapters; }
   else if (chapter > manifest.books[i].chapters) { if (i === manifest.books.length - 1) return; i++; chapter = 1; }
-  go({ book: manifest.books[i].id, chapter });
+  go({ book: manifest.books[i].id, chapter }, true);
 }
 
 // ---------------------------------------------------------- verse actions
@@ -439,6 +580,78 @@ async function exportMarks() {
   $('setmsg').textContent = 'Notes exported.';
 }
 
+// ---------------------------------------------------------- study panel
+
+const PANEL_WIDTH = 46; // per cent of the window
+
+// Changing the reader's width reflows it, so hold the verse at the top still.
+function holdPlace() {
+  const reader = $('reader');
+  const top = reader.getBoundingClientRect().top;
+  const verse = reader.scrollTop > 0
+    && [...reader.querySelectorAll('.v')].find((v) => v.getBoundingClientRect().bottom > top);
+  if (!verse) return () => {};
+  const offset = verse.getBoundingClientRect().top;
+  return () => { reader.scrollTop += verse.getBoundingClientRect().top - offset; };
+}
+
+function applyPanel() {
+  const width = settings.panelWidth || PANEL_WIDTH;
+  document.body.dataset.panel = settings.panelHidden ? 'hidden' : 'shown';
+  document.documentElement.style.setProperty('--study', `${width}%`);
+  $('divider').setAttribute('aria-valuenow', Math.round(width));
+  $('panel').textContent = settings.panelHidden ? 'Show panel' : 'Hide panel';
+}
+
+function showPanel(shown) {
+  if (shown === !settings.panelHidden) return;
+  const restore = holdPlace();
+  settings.panelHidden = !shown;
+  store.set('settings', settings);
+  applyPanel();
+  restore();
+  // Notes could not scroll to the chosen verse while hidden.
+  if (shown) $('commbody').querySelector('.entry.active')?.scrollIntoView({ block: 'start' });
+}
+
+function resizePanel(width) {
+  settings.panelWidth = Math.min(75, Math.max(20, width));
+  applyPanel();
+}
+
+function wirePanel() {
+  const divider = $('divider');
+  let restore = null;
+  $('panel').onclick = () => showPanel(settings.panelHidden);
+  divider.onpointerdown = (e) => {
+    if (e.button) return;
+    e.preventDefault(); // no text selection
+    divider.setPointerCapture(e.pointerId);
+    divider.classList.add('dragging');
+    restore = holdPlace();
+  };
+  divider.onpointermove = (e) => {
+    if (!restore) return;
+    const { right, width } = document.querySelector('main').getBoundingClientRect();
+    resizePanel(((right - e.clientX) / width) * 100);
+    restore();
+  };
+  divider.onlostpointercapture = () => {
+    restore = null;
+    divider.classList.remove('dragging');
+    store.set('settings', settings);
+  };
+  const nudge = (width) => { const hold = holdPlace(); resizePanel(width); hold(); store.set('settings', settings); };
+  divider.ondblclick = () => nudge(PANEL_WIDTH);
+  divider.onkeydown = (e) => {
+    const by = { ArrowLeft: 2, ArrowRight: -2 }[e.key];
+    if (!by || e.altKey || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    e.stopPropagation(); // the arrows turn pages elsewhere
+    nudge((settings.panelWidth || PANEL_WIDTH) + by);
+  };
+}
+
 // ---------------------------------------------------------- settings
 
 function applySettings() {
@@ -454,6 +667,22 @@ function fillVersions() {
   $('version').replaceChildren(...versions.map(([value, textContent]) => el('option', { value, textContent })));
   if (!versions.some(([value]) => value === state.version)) state.version = versions[0][0];
   $('version').value = state.version;
+  if (state.second === state.version || !versions.some(([value]) => value === state.second)) state.second = '';
+  $('second').replaceChildren(
+    el('option', { value: '', textContent: state.second ? 'Stop comparing' : 'Compare with…' }),
+    ...versions.filter(([value]) => value !== state.version)
+      .map(([value, label]) => el('option', { value, textContent: `+ ${label}` })));
+  $('second').value = state.second;
+}
+
+function setVersions(version, second) {
+  // Choosing the translation already on the right swaps the two.
+  if (version === second) second = state.version;
+  Object.assign(state, { version, second });
+  fillVersions();
+  save();
+  hideBar(); // it may refer to a translation no longer shown
+  renderReader();
 }
 
 async function refreshTranslations() {
@@ -485,9 +714,7 @@ async function importTranslations(list) {
     added.push(name);
   }
   await refreshTranslations();
-  if (added.length) state.version = $('version').value = added[0];
-  save();
-  renderReader();
+  setVersions(added[0] || state.version, state.second);
   const message = [added.length && `Added ${added.map(Translations.label).join(', ')}.`,
     rejected.length && `Not a Bible in the expected XML format: ${rejected.join(', ')}.`].filter(Boolean).join(' ');
   $('setmsg').textContent = message;
@@ -497,13 +724,18 @@ async function importTranslations(list) {
 // ---------------------------------------------------------- start
 
 function wire() {
+  wirePanel();
   $('book').onchange = (e) => go({ book: e.target.value, chapter: 1 });
   $('chapter').onchange = (e) => go({ book: state.book, chapter: +e.target.value });
+  $('back').onclick = () => history.back();
+  window.addEventListener('popstate', onPop);
   $('prev').onclick = () => step(-1);
   $('next').onclick = () => step(1);
-  $('version').onchange = (e) => { state.version = e.target.value; save(); renderReader(); };
+  $('version').onchange = (e) => setVersions(e.target.value, state.second);
+  $('second').onchange = (e) => setVersions(state.version, e.target.value);
   $('commentary').onchange = (e) => { state.commentary = e.target.value; save(); renderCommentary(); };
-  $('work').onchange = (e) => { state.work = e.target.value; state.section = 0; save(); renderLibrary(); };
+  $('findwork').oninput = renderShelf;
+  $('allbooks').onclick = () => openWork('');
   $('section').onchange = (e) => { state.section = +e.target.value; save(); renderLibrary(); };
 
   $('searchform').onsubmit = (e) => {
@@ -520,10 +752,12 @@ function wire() {
   for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => showTab(b.dataset.tab);
   for (const b of document.querySelectorAll('footer button')) b.onclick = () => { document.body.dataset.pane = b.dataset.pane; };
 
+  let tapped = ''; // the translation the chosen verse was tapped in
   $('reader').onclick = (e) => {
     const span = e.target.closest('.v');
     if (!span || !+span.dataset.v || !getSelection().isCollapsed) return;
     state.verse = +span.dataset.v;
+    tapped = span.closest('[data-version]')?.dataset.version || state.version;
     save();
     paintMarks();
     $('vref').textContent = refName(state.book, state.chapter, state.verse);
@@ -533,10 +767,9 @@ function wire() {
   for (const b of document.querySelectorAll('[data-hl]')) b.onclick = () => setMark({ hl: b.dataset.hl });
   $('closebar').onclick = hideBar;
   $('copy').onclick = async () => {
-    const data = await bibleBook(state.book);
-
+    const data = await bibleBook(state.book, tapped);
     await navigator.clipboard.writeText(
-      `${verseText(data[state.chapter], state.verse)} (${refName(state.book, state.chapter, state.verse)}, ${versionLabel()})`);
+      `${verseText(data[state.chapter], state.verse)} (${refName(state.book, state.chapter, state.verse)}, ${versionLabel(tapped)})`);
     hideBar();
   };
   $('addnote').onclick = () => {
@@ -585,6 +818,12 @@ function wire() {
 
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select, dialog')) return;
+    if ((e.altKey && e.key === 'ArrowLeft') || (e.metaKey && e.key === '[')) {
+      e.preventDefault();
+      if (!$('back').disabled) history.back();
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); showPanel(settings.panelHidden); }
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
     if (e.key === 'ArrowLeft') step(-1);
     if (e.key === 'ArrowRight') step(1);
     if (e.key === 'Escape') hideBar();
@@ -593,15 +832,12 @@ function wire() {
 
 async function start() {
   applySettings();
+  applyPanel();
   manifest = await load('manifest');
   const options = (list) => list.map((x) => el('option', { value: x.id, textContent: x.title || x.name }));
   $('book').append(...options(manifest.books));
-  $('commentary').append(...options(manifest.commentaries));
-  $('work').append(...options(manifest.library));
   $('scope').append(el('option', { value: 'bible', textContent: 'Bible' }),
-    ...options([...manifest.commentaries.filter((c) => c.id !== 'luther'), ...manifest.library]));
-  $('commentary').value = state.commentary;
-  $('work').value = state.work;
+    ...optgroups([...manifest.commentaries.filter((c) => c.id !== 'luther'), ...manifest.library]));
   $('licences').append(...[
     ...Object.values(BUILT_IN).map((v) => ({ title: v.label, licence: v.notice })),
     ...manifest.commentaries, ...manifest.library,
