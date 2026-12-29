@@ -15,7 +15,7 @@ mod desktop {
     pub const HOW_TO_RESTORE: &str = "";
 
     pub fn pick_translations() -> Vec<PathBuf> {
-        rfd::FileDialog::new().add_filter("XML Bibles", &["xml"]).pick_files().unwrap_or_default()
+        rfd::FileDialog::new().add_filter("XML Bibles and reading plans", &["xml", "txt"]).pick_files().unwrap_or_default()
     }
 
     pub fn pick_backup() -> Option<PathBuf> {

@@ -13,6 +13,8 @@ pub struct Palette {
     pub muted: Color32,
     pub line: Color32,
     pub accent: Color32,
+    /// Directions in a prayer book, which are printed in red.
+    pub rubric: Color32,
     pub yellow: Color32,
     pub green: Color32,
     pub blue: Color32,
@@ -24,11 +26,11 @@ const fn rgb(hex: u32) -> Color32 {
 
 pub const LIGHT: Palette = Palette {
     bg: rgb(0xfaf8f3), panel: rgb(0xf2efe7), ink: rgb(0x23211d), muted: rgb(0x746f65), line: rgb(0xddd7ca),
-    accent: rgb(0x7a3b2e), yellow: rgb(0xfbe58a), green: rgb(0xc5e8b0), blue: rgb(0xbcdcf5),
+    accent: rgb(0x7a3b2e), rubric: rgb(0xb3261e), yellow: rgb(0xfbe58a), green: rgb(0xc5e8b0), blue: rgb(0xbcdcf5),
 };
 pub const DARK: Palette = Palette {
     bg: rgb(0x191816), panel: rgb(0x211f1c), ink: rgb(0xe6e2d9), muted: rgb(0x999388), line: rgb(0x37342e),
-    accent: rgb(0xe09a86), yellow: rgb(0x6a5a12), green: rgb(0x2f5520), blue: rgb(0x1f4766),
+    accent: rgb(0xe09a86), rubric: rgb(0xf08078), yellow: rgb(0x6a5a12), green: rgb(0x2f5520), blue: rgb(0x1f4766),
 };
 
 pub fn palette(ctx: &egui::Context) -> Palette {

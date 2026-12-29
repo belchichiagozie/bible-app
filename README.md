@@ -17,8 +17,9 @@ A personal, offline Bible study app for macOS, Linux (AppImage) and Android, wri
 | Westminster Confession, Larger and Shorter Catechisms; Second London Baptist Confession (1689) | [Creeds.json](https://github.com/NonlinearFruit/Creeds.json) | Public domain |
 | Heidelberg Catechism, Belgic Confession, Canons of Dort (abridged), from Schaff's *Creeds of Christendom*, vol. 3 | [CCEL](https://ccel.org/ccel/schaff/creeds3) | Public domain; CCEL asks to be contacted before republishing its editions |
 | Thirty-Nine Articles, from the 1863 Book of Common Prayer | [Wikisource](https://en.wikisource.org/wiki/Book_of_Common_Prayer_(1863)/Articles_of_Religion) | Public domain text; transcription CC BY-SA 4.0, corrected in places |
+| *The Book of Common Prayer* (1662), as now in use | [Lynda M. Howell](https://www.eskimo.com/~lhowell/bcp1662/) | Public domain in the USA; Crown rights in the UK |
 
-The Institutes' prefatory material and indexes are left out.
+The Institutes' prefatory material and indexes are left out, as are the Prayer Book's tables for finding the date of Easter.
 
 The app also carries egui's symbol fonts: Ubuntu (Ubuntu Font Licence), Noto Emoji (SIL Open Font
 Licence) and emoji-icon-font (MIT).
@@ -28,7 +29,7 @@ Licence) and emoji-icon-font (MIT).
 The KJV and the World English Bible (British Edition) are built in. No other translation is
 included in the app or in this repository.
 
-To add your own, choose File → Import Translations… on a Mac, drop XML files onto the app window,
+To add your own, choose File → Import Translations or Reading Plans… on a Mac, drop XML files onto the app window,
 choose them in Settings, or copy them into
 the folder Settings shows. Expected layout:
 
@@ -36,6 +37,15 @@ the folder Settings shows. Expected layout:
 
 Books are numbered 1–66. The file name is the label: `EnglishNIVBible.xml` shows as NIV. Git
 ignores `*.xml`.
+
+## Daily readings
+
+The Today tab shows each day's readings from a plan you add in the same way. No plan is included. It is
+a text file with a line for each day:
+
+    title: My plan
+    notice: Whose plan it is
+    2027-01-06 [Epiphany] Psalm 46; Joshua 1:10-18; Matthew 2:1-12
 
 ## Build
 

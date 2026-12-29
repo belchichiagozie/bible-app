@@ -4,6 +4,7 @@ use crate::{
     find::{self, Found, Term},
     library::{self, Citation, MANIFEST, ref_name},
     pages::{self, Content},
+    plan::{self, Day, Passage, Plan, Readings},
     platform,
     refs::{self, Ref},
     search::{self, At, Results, Target},
@@ -32,6 +33,11 @@ pub enum Action {
     Cite(Citation),
     Open(Target),
     Fold(usize),
+    /// Show this day's readings.
+    Day(Day),
+    /// Stop marking out the day's reading.
+    WholeChapter,
+    NextChapter,
 }
 
 /// What the menu bar can ask for.
@@ -53,14 +59,15 @@ pub enum Command {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
+    Today,
     Commentary,
     Library,
     Notes,
     Search,
 }
 
-const TABS: [(Tab, &str); 4] =
-    [(Tab::Commentary, "Commentary"), (Tab::Library, "Library"), (Tab::Notes, "My notes"), (Tab::Search, "Search")];
+const TABS: [(Tab, &str); 5] =
+    [(Tab::Today, "Today"), (Tab::Commentary, "Commentary"), (Tab::Library, "Library"), (Tab::Notes, "My notes"), (Tab::Search, "Search")];
 
 /// Where the reader was before a jump.
 struct Place {
@@ -74,6 +81,7 @@ struct Place {
     tab: Tab,
     reader_top: f32,
     study_top: f32,
+    passage: Option<Passage>,
 }
 
 /// Below this width the Bible and the study panel take turns.
@@ -84,8 +92,15 @@ pub struct App {
     pub marks: Marks,
     pub settings: Settings,
     files: Vec<String>,
+    plans: Arc<Vec<Plan>>,
+    /// The day whose readings are shown, and the day it is.
+    day: Day,
+    today: Day,
+    /// The reading being read, whose verses stand out until the reader goes elsewhere.
+    passage: Option<Passage>,
 
     pub reader: Doc,
+    pub plan: Doc,
     pub commentary: Doc,
     pub shelf: Doc,
     pub work: Doc,
@@ -136,6 +151,7 @@ pub struct Shared {
     marks: Marks,
     settings: Settings,
     files: Vec<String>,
+    plans: Arc<Vec<Plan>>,
     changes: u64,
     windows: Vec<ViewportId>,
     /// The window last in front.
@@ -145,7 +161,8 @@ pub struct Shared {
 impl Shared {
     pub fn load() -> Self {
         let (marks, settings, files) = (store::read("marks"), store::read("settings"), translations::list());
-        Self { marks, settings, files, changes: 0, windows: Vec::new(), front: None }
+        let plans = Arc::new(plan::list());
+        Self { marks, settings, files, plans, changes: 0, windows: Vec::new(), front: None }
     }
 }
 
@@ -159,16 +176,21 @@ impl App {
         if number <= 1 {
             theme::install(ctx);
         }
-        let (marks, settings, files, seen) = {
+        let (marks, settings, files, plans, seen) = {
             let s = shared.lock().unwrap();
-            (s.marks.clone(), s.settings.clone(), s.files.clone(), s.changes)
+            (s.marks.clone(), s.settings.clone(), s.files.clone(), s.plans.clone(), s.changes)
         };
         let mut app = Self {
             state: state.unwrap_or_else(|| store::read("state")),
             marks,
             settings,
             files,
+            plans,
+            day: Day::today(),
+            today: Day::today(),
+            passage: None,
             reader: Doc::default(),
+            plan: Doc::default(),
             commentary: Doc::default(),
             shelf: Doc::default(),
             work: Doc::default(),
@@ -209,6 +231,7 @@ impl App {
         app.render_commentary();
         app.render_work();
         app.render_notes();
+        app.render_plan();
         app
     }
 
@@ -255,12 +278,14 @@ impl App {
         self.seen = shared.changes;
         self.marks = shared.marks.clone();
         self.files = shared.files.clone();
+        self.plans = shared.plans.clone();
         // Each window keeps its own panel as it is.
         let Settings { panel_width, panel_hidden, .. } = self.settings;
         self.settings = Settings { panel_width, panel_hidden, ..shared.settings.clone() };
         drop(shared);
         self.check_versions();
         self.render_notes();
+        self.render_plan();
         self.repaint_reader();
     }
 
@@ -270,6 +295,7 @@ impl App {
         shared.marks = self.marks.clone();
         shared.settings = self.settings.clone();
         shared.files = self.files.clone();
+        shared.plans = self.plans.clone();
         shared.changes += 1;
         self.seen = shared.changes;
     }
@@ -327,12 +353,12 @@ impl App {
     // ---------------------------------------------------------- pages
 
     fn render_reader(&mut self) {
-        show(&mut self.reader, pages::reader(&self.state, &self.marks));
+        show(&mut self.reader, pages::reader(&self.state, &self.marks, self.passage.as_ref()));
     }
 
     /// Show changed highlights without moving the text.
     fn repaint_reader(&mut self) {
-        let content = pages::reader(&self.state, &self.marks);
+        let content = pages::reader(&self.state, &self.marks, self.passage.as_ref());
         self.reader.set(content.blocks, content.open);
         self.reader.goto = Some(Goto::Offset(self.reader.offset));
     }
@@ -360,6 +386,68 @@ impl App {
         let offset = self.notes.offset;
         show(&mut self.notes, pages::notes(&self.marks));
         self.notes.goto = Some(Goto::Offset(offset));
+    }
+
+    fn render_plan(&mut self) {
+        show(&mut self.plan, pages::plan(&self.plans, self.day));
+    }
+
+    // ---------------------------------------------------------- daily readings
+
+    /// The first plan that covers the day shown.
+    fn readings(&self) -> Option<&Readings> {
+        self.plans.iter().find_map(|p| p.days.get(&self.day))
+    }
+
+    pub fn show_day(&mut self, day: Day) {
+        self.day = day;
+        self.render_plan();
+    }
+
+    /// Move on at midnight, unless another day is being looked at.
+    fn note_date(&mut self) {
+        let now = Day::today();
+        if now != self.today {
+            let following = self.day == self.today;
+            self.today = now;
+            if following {
+                self.show_day(now);
+            }
+        }
+    }
+
+    pub fn open_reading(&mut self, passage: Passage) {
+        let to = passage.start();
+        self.go(to, None);
+        self.passage = Some(passage);
+        self.render_reader();
+    }
+
+    fn day_picker(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.horizontal(|ui| {
+            for (symbol, label, by) in [("‹", "Previous day", -1), ("›", "Next day", 1)] {
+                let button = ui.button(symbol).on_hover_text(label);
+                button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+                if button.clicked() {
+                    self.show_day(Day(self.day.0 + by));
+                }
+            }
+            if self.day != self.today && ui.button("Back to today").clicked() {
+                self.show_day(self.today);
+            }
+        });
+        ui.label(RichText::new(self.day.long()).size(18.0).family(theme::family(SANS, true)));
+        let Some(readings) = self.readings().cloned() else { return };
+        if !readings.name.is_empty() {
+            ui.weak(&readings.name);
+        }
+        for passage in readings.passages {
+            let button = Button::new(&passage.label).selected(self.passage.as_ref() == Some(&passage));
+            if ui.add_sized([ui.available_width(), 38.0], button).clicked() {
+                self.open_reading(passage);
+            }
+        }
     }
 
     /// Opens a library work where it was left, or at `section`.
@@ -421,6 +509,12 @@ impl App {
             Action::Cite(citation) => self.open_citation(&citation),
             Action::Open(target) => self.open_result(target),
             Action::Fold(_) => {}
+            Action::Day(day) => self.show_day(day),
+            Action::WholeChapter => {
+                self.passage = None;
+                self.render_reader();
+            }
+            Action::NextChapter => self.step(true),
         }
     }
 
@@ -433,6 +527,7 @@ impl App {
 
     fn study(&mut self) -> &mut Doc {
         match self.tab {
+            Tab::Today => &mut self.plan,
             Tab::Commentary => &mut self.commentary,
             Tab::Library if self.state.work.is_empty() => &mut self.shelf,
             Tab::Library => &mut self.work,
@@ -454,6 +549,7 @@ impl App {
             tab: self.tab,
             reader_top: self.reader.offset,
             study_top: self.study().offset,
+            passage: self.passage.clone(),
         }
     }
 
@@ -473,6 +569,9 @@ impl App {
             self.turning = turning;
         }
         self.reading = true;
+        if !turning {
+            self.passage = None;
+        }
         (self.state.book, self.state.chapter, self.state.verse) = (to.book.to_owned(), to.chapter, to.verse);
         if let Some(commentary) = commentary {
             self.state.commentary = commentary;
@@ -487,6 +586,7 @@ impl App {
     pub fn back(&mut self) {
         let Some(place) = self.trail.pop() else { return };
         self.turning = false; // the next page turn is a new run
+        self.passage = place.passage;
         let s = &mut self.state;
         (s.book, s.chapter, s.verse, s.commentary) = (place.book, place.chapter, place.verse, place.commentary);
         if place.tab == Tab::Library {
@@ -597,7 +697,9 @@ impl App {
     fn refresh_translations(&mut self) {
         translations::forget();
         self.files = translations::list();
+        self.plans = Arc::new(plan::list());
         self.publish();
+        self.render_plan();
         let before = (self.state.version.clone(), self.state.second.clone());
         self.check_versions();
         if before != (self.state.version.clone(), self.state.second.clone()) {
@@ -606,10 +708,21 @@ impl App {
         }
     }
 
-    /// Add XML Bibles, given as (file name, contents).
-    pub fn import_translations(&mut self, list: Vec<(String, std::io::Result<Vec<u8>>)>) {
-        let (mut added, mut rejected) = (Vec::new(), Vec::new());
+    /// Add XML Bibles and reading plans, given as (file name, contents).
+    pub fn import(&mut self, list: Vec<(String, std::io::Result<Vec<u8>>)>) {
+        let (mut added, mut rejected, mut message) = (Vec::new(), Vec::new(), Vec::new());
         for (file, bytes) in list {
+            if plan::is_plan(&file) {
+                let text = bytes.map_err(|e| e.to_string()).and_then(|b| String::from_utf8(b).map_err(|e| e.to_string()));
+                match text.and_then(|t| plan::add(&file, &t)) {
+                    Ok(title) => {
+                        message.push(format!("Added {title}."));
+                        self.show_tab(Tab::Today);
+                    }
+                    Err(e) => message.push(format!("{file} is not a reading plan: {e}.")),
+                }
+                continue;
+            }
             let stem = if file.to_lowercase().ends_with(".xml") { &file[..file.len() - 4] } else { &file };
             let name = format!("{stem}.xml");
             let text = bytes.ok().and_then(|b| String::from_utf8(b).ok());
@@ -622,7 +735,6 @@ impl App {
         if let Some(first) = added.first() {
             self.set_versions(first.clone(), self.state.second.clone());
         }
-        let mut message = Vec::new();
         if !added.is_empty() {
             let labels: Vec<String> = added.iter().map(|a| translations::label(a)).collect();
             message.push(format!("Added {}.", labels.join(", ")));
@@ -635,7 +747,7 @@ impl App {
 
     fn import_files(&mut self, paths: Vec<PathBuf>) {
         let name = |p: &PathBuf| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        self.import_translations(paths.iter().map(|p| (name(p), std::fs::read(p))).collect());
+        self.import(paths.iter().map(|p| (name(p), std::fs::read(p))).collect());
     }
 
     pub fn restore(&mut self, text: &str) {
@@ -935,6 +1047,7 @@ impl App {
             ui.add_space(8.0);
         };
         match self.tab {
+            Tab::Today => inside(ui, &mut |ui| self.day_picker(ui)),
             Tab::Commentary => inside(ui, &mut |ui| self.commentary_picker(ui)),
             Tab::Library if self.state.work.is_empty() => inside(ui, &mut |ui| {
                 let edit = TextEdit::singleline(&mut self.find_work)
@@ -1221,11 +1334,24 @@ impl App {
                 }
             });
         }
+        subheading(ui, "Your reading plans");
+        if self.plans.is_empty() {
+            ui.weak("None yet.");
+        }
+        for plan in self.plans.clone().iter() {
+            ui.horizontal(|ui| {
+                ui.label(&plan.title);
+                if ui.button("Remove").clicked() {
+                    self.removing = Some(plan.file.clone());
+                }
+            });
+        }
+        subheading(ui, "Add translations and reading plans");
         if platform::HAS_FILE_DIALOGS {
-            if ui.button("Add XML Bibles…").clicked() {
+            if ui.button("Add files…").clicked() {
                 self.command(Command::Import);
             }
-            ui.weak("You can also drop XML files anywhere on the window, or copy them into this folder:");
+            ui.weak("Translations are XML files and reading plans are text files. You can also drop them anywhere on the window, or copy translations into this folder:");
             ui.add(egui::Label::new(RichText::new(translations::folder().display().to_string()).weak()).wrap());
         } else {
             ui.weak(platform::HOW_TO_ADD);
@@ -1254,12 +1380,13 @@ impl App {
 
     fn remove_dialog(&mut self, ctx: &Context) {
         let Some(file) = self.removing.clone() else { return };
+        let plan = self.plans.iter().find(|p| p.file == file).map(|p| p.title.clone());
         dialog(ctx, self.id("remove")).show(ctx, |ui| {
             ui.set_width(300.0);
-            ui.label(format!("Remove {} from this device?", translations::label(&file)));
+            ui.label(format!("Remove {} from this device?", plan.clone().unwrap_or_else(|| translations::label(&file))));
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 if primary(ui, "Remove").clicked() {
-                    if let Err(e) = translations::remove(&file) {
+                    if let Err(e) = if plan.is_some() { plan::remove(&file) } else { translations::remove(&file) } {
                         self.message = format!("Could not remove it: {e}");
                     }
                     self.removing = None;
@@ -1330,10 +1457,11 @@ impl App {
         let ctx = ui.ctx().clone();
         self.note_window(&ctx);
         self.sync();
+        self.note_date();
         let seen = self.seen;
         self.receive_results();
         self.keys(&ctx);
-        // XML files can be dropped anywhere on the window.
+        // Files can be dropped anywhere on the window.
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         if !dropped.is_empty() {
             self.import_files(dropped);

@@ -4,6 +4,7 @@ use crate::{
     doc::{Block, Body, Goto, Ink, Span, Style},
     find,
     library::{self, Chapter, Citation, Kind, Paragraph, ref_name},
+    plan::{Day, Passage, Plan},
     refs::{self, Piece},
     search::{At, Results},
     store::{Marks, State},
@@ -46,12 +47,51 @@ fn spans(pieces: Vec<Piece>, style: &Style) -> Vec<Span> {
 }
 
 fn prose(text: &str) -> Vec<Block> {
+    lettered(text, &[])
+}
+
+/// Prose with some of it in red, italic or bold.
+fn lettered(text: &str, marks: &[(usize, usize, u8)]) -> Vec<Block> {
     let paragraph = |p: &str| {
-        let mut block = Block::text(spans(refs::linkify(p), &Style::text())).gap(0.0, 0.8).leading(1.65);
+        let start = p.as_ptr() as usize - text.as_ptr() as usize;
+        let mut pieces = spans(refs::linkify(p), &Style::text());
+        if !marks.is_empty() {
+            pieces = letter(pieces, start, marks);
+        }
+        let mut block = Block::text(pieces).gap(0.0, 0.8).leading(1.65);
         block.source = true;
         block
     };
     if text.is_empty() { Vec::new() } else { library::paragraphs(text).map(paragraph).collect() }
+}
+
+/// Divide spans that begin at `start` of a text where its lettering changes.
+fn letter(pieces: Vec<Span>, start: usize, marks: &[(usize, usize, u8)]) -> Vec<Span> {
+    let mut out = Vec::new();
+    let mut at = start;
+    for piece in pieces {
+        let end = at + piece.text.len();
+        let mut from = at;
+        while from < end {
+            let next = &marks[marks.partition_point(|m| m.1 <= from)..];
+            let (to, kind) = match next.first() {
+                Some(m) if m.0 <= from => (m.1.min(end), m.2),
+                Some(m) => (m.0.min(end), 0),
+                None => (end, 0),
+            };
+            let mut span = piece.clone();
+            span.text = piece.text[from - at..to - at].to_owned();
+            if kind & 1 > 0 && span.action.is_none() {
+                span.style.ink = Ink::Rubric;
+            }
+            span.style.italic |= kind & 2 > 0;
+            span.style.bold |= kind & 4 > 0;
+            out.push(span);
+            from = to;
+        }
+        at = end;
+    }
+    out
 }
 
 fn cross_references(text: &str, book: &'static str, chapter: u32) -> Vec<Block> {
@@ -73,7 +113,10 @@ fn mark_key(state: &State, verse: u32) -> String {
     format!("{}.{}.{verse}", state.book, state.chapter)
 }
 
-fn scripture(paragraphs: &[Paragraph], version: &str, state: &State, marks: &Marks) -> Vec<Block> {
+/// Verses outside `passage` are greyed.
+fn scripture(
+    paragraphs: &[Paragraph], version: &str, state: &State, marks: &Marks, passage: Option<&Passage>,
+) -> Vec<Block> {
     let mut seen = Vec::new();
     let mut after_poetry = false;
     paragraphs
@@ -87,9 +130,11 @@ fn scripture(paragraphs: &[Paragraph], version: &str, state: &State, marks: &Mar
             let mut spans = Vec::new();
             for (verse, text) in &para.runs {
                 let mark = marks.get(&mark_key(state, *verse));
+                let outside = passage.is_some_and(|p| !p.has(state.chapter, *verse));
                 let style = Style {
                     highlight: mark.map(|m| m.hl.clone()).unwrap_or_default(),
                     underline: *verse > 0 && *verse == state.verse,
+                    ink: if outside { Ink::Muted } else { Ink::Text },
                     ..Style::text()
                 };
                 let tap = Action::Tap { verse: *verse, version: version.to_owned() };
@@ -98,7 +143,8 @@ fn scripture(paragraphs: &[Paragraph], version: &str, state: &State, marks: &Mar
                     seen.push(*verse);
                     let noted = mark.is_some_and(|m| !m.note.is_empty());
                     let number = format!("{verse}{}\u{2009}", if noted { " ✏" } else { "" });
-                    let raised = Style { raised: true, underline: false, ..style.clone() }.ink(Ink::Accent);
+                    let raised = Style { raised: true, underline: false, ..style.clone() };
+                    let raised = if outside { raised } else { raised.ink(Ink::Accent) };
                     spans.push(on(Span::new(number, raised)));
                 }
                 spans.push(on(Span::new(text, style)));
@@ -144,14 +190,21 @@ pub fn versions(state: &State) -> Vec<String> {
     [&state.version, &state.second].into_iter().filter(|v| !v.is_empty()).cloned().collect()
 }
 
-pub fn reader(state: &State, marks: &Marks) -> Content {
+/// The open chapter. `passage` is the day's reading that is being read, if any.
+pub fn reader(state: &State, marks: &Marks, passage: Option<&Passage>) -> Content {
+    let passage = passage.filter(|p| p.reaches(&state.book, state.chapter));
     let versions = versions(state);
     let books: Vec<_> = versions.iter().map(|v| translations::bible_book(v, &state.book)).collect();
     let chapters: Vec<Option<&Chapter>> = books.iter().map(|b| b.get(&state.chapter)).collect();
     let comparing = versions.len() > 1;
     let mut out = Content::default();
     let title = Style { scale: 1.5, ..Style::text().bold() };
-    out.push(Block::line(ref_name(&state.book, state.chapter, 0), title).gap(0.0, 1.0));
+    out.push(Block::line(ref_name(&state.book, state.chapter, 0), title).gap(0.0, if passage.is_some() { 0.3 } else { 1.0 }));
+    if let Some(passage) = passage {
+        let (small, gap) = (Style::muted(), Span::new("   ", Style::muted()));
+        let clear = Span::new("Show the whole chapter", small.clone().link()).on(Action::WholeChapter);
+        out.push(Block::text(vec![Span::new(format!("Reading: {}", passage.label), small), gap, clear]).gap(0.0, 1.0));
+    }
     if chapters.iter().all(Option::is_none) {
         out.push(muted(if comparing {
             "Neither translation includes this chapter."
@@ -168,7 +221,7 @@ pub fn reader(state: &State, marks: &Marks) -> Content {
         for verse in verses {
             let cell = |(version, column): (&String, &BTreeMap<u32, Vec<Paragraph>>)| {
                 let mut blocks = match column.get(&verse) {
-                    Some(parts) => scripture(parts, version, state, marks),
+                    Some(parts) => scripture(parts, version, state, marks, passage),
                     None => vec![muted("Not in this translation")],
                 };
                 for block in &mut blocks {
@@ -180,7 +233,11 @@ pub fn reader(state: &State, marks: &Marks) -> Content {
             out.push(Block::new(Body::Columns(cells)).gap(0.0, 0.6).tag(format!("verse {verse}")));
         }
     } else if let Some(chapter) = chapters[0] {
-        out.blocks.extend(scripture(&chapter.paragraphs, &versions[0], state, marks));
+        out.blocks.extend(scripture(&chapter.paragraphs, &versions[0], state, marks, passage));
+    }
+    if passage.is_some_and(|p| p.reaches(&state.book, state.chapter + 1)) {
+        let next = format!("The reading goes on in {} ›", ref_name(&state.book, state.chapter + 1, 0));
+        out.push(Block::text(vec![Span::new(next, Style::ui(15.0).link()).on(Action::NextChapter)]).gap(1.0, 0.0));
     }
     let small = || Style { scale: 0.72, ..Style::text().ink(Ink::Muted) };
     let rule = || Block::new(Body::Rule).gap(1.4, 0.4);
@@ -387,7 +444,7 @@ pub fn work(id: &str, index: usize) -> (Content, usize) {
         out.push(Block::new(Body::Buttons(vec![("Open passage".into(), true, Action::Go(to))])).gap(0.0, 0.6));
     }
     let start = out.blocks.len();
-    out.blocks.extend(prose(&section.text));
+    out.blocks.extend(lettered(&section.text, &section.marks));
     if !section.notes.is_empty() {
         let fold = out.new_fold(false);
         let title = data.notes_title.clone().unwrap_or("Footnotes".into());
@@ -402,6 +459,31 @@ pub fn work(id: &str, index: usize) -> (Content, usize) {
     out.push(muted(&about.licence));
     out.goto = Some(Goto::Offset(0.0));
     (out, start)
+}
+
+// ---------------------------------------------------------- reading plans
+
+/// What stands under a day's readings: where they come from, or why there are none.
+pub fn plan(plans: &[Plan], day: Day) -> Content {
+    let mut out = Content::default();
+    let mut covering = false;
+    for plan in plans.iter().filter(|p| p.days.contains_key(&day)).take(1) {
+        covering = true;
+        out.push(Block::line(&plan.title, Style::muted().bold()).gap(1.0, 0.2));
+        out.push(muted(&plan.notice));
+    }
+    if plans.is_empty() {
+        out.push(muted("Add a reading plan to see each day’s readings here. It is a text file, added in the same way as a translation."));
+    } else if !covering {
+        out.push(muted("There are no readings for this day."));
+        for plan in plans {
+            let Some((first, last)) = plan.days.keys().next().zip(plan.days.keys().last()) else { continue };
+            out.push(muted(format!("{} runs from {} to {}.", plan.title, first.long(), last.long())));
+            let link = Span::new("Go to its first day", Style::ui(15.0).link()).on(Action::Day(*first));
+            out.push(Block::text(vec![link]).gap(0.0, 1.0));
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------- notes & search

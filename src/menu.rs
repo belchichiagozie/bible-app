@@ -88,7 +88,7 @@ impl Menu {
             &line(),
             &Standard::close_window(Some("Close Window")),
             &line(),
-            &item("import", "Import Translations…", Some((Modifiers::META, Code::KeyO))),
+            &item("import", "Import Translations or Reading Plans…", Some((Modifiers::META, Code::KeyO))),
             &line(),
             &item("export", "Export Notes…", Some((Modifiers::META | Modifiers::SHIFT, Code::KeyE))),
             &item("restore", "Restore Notes…", None),

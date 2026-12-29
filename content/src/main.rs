@@ -5,6 +5,7 @@ mod books;
 mod commentaries;
 mod confessions;
 mod fetch;
+mod prayer_book;
 mod text;
 
 use serde_json::{Value, json};
@@ -65,7 +66,8 @@ fn build() {
     profiles.sort_by(|a, b| a["title"].as_str().cmp(&b["title"].as_str()));
     out.dump("books/profiles", json!({"sections": profiles}));
     // The app shows the groups in the order they first appear here.
-    let mut library = confessions::build(&mut out, &verses);
+    let mut library = vec![prayer_book::build(&mut out)];
+    library.extend(confessions::build(&mut out, &verses));
     library.extend([
         json!({"id": "institutes", "group": "Theology", "title": "Institutes of the Christian Religion",
             "author": "John Calvin", "year": "1559",

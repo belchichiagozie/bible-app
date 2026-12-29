@@ -32,16 +32,45 @@ const SOURCES: [(&str, &str, &str); 20] = [
     ),
 ];
 
+const BCP: &str = "https://www.eskimo.com/~lhowell/bcp1662/{}.html";
+
+/// The pages of the 1662 Book of Common Prayer, in the order of the book.
+pub const BCP_PAGES: [&str; 71] = [
+    "intro/preface", "intro/service", "intro/ceremony", "info/ruleordering", "info/reading_psalt",
+    "info/reading_script", "info/proper_sunday", "info/proper_days", "info/proper_psalms",
+    "info/cal_1871/january", "info/cal_1871/february", "info/cal_1871/march", "info/cal_1871/april",
+    "info/cal_1871/may", "info/cal_1871/june", "info/cal_1871/july", "info/cal_1871/august",
+    "info/cal_1871/september", "info/cal_1871/october", "info/cal_1871/november", "info/cal_1871/december",
+    "info/cal_1922/index", "info/cal_1922/advent", "info/cal_1922/xmas", "info/cal_1922/epiphany",
+    "info/cal_1922/lent", "info/cal_1922/easter", "info/cal_1922/trinity1", "info/cal_1922/trinity2",
+    "info/cal_1922/trinity3", "info/cal_1922/trinity4", "info/cal_1922/fixed", "info/tables/rules",
+
+    "daily/index", "daily/morning", "daily/evening", "daily/athanasian", "daily/litany",
+    "daily/prayers", "daily/thanksgivings", "communion/readings", "communion/xmas", "communion/lent",
+    "communion/easter", "communion/trinity", "communion/saints", "communion/index", "baptism/index",
+    "baptism/private", "baptism/riper", "baptism/catchism", "baptism/confirm", "occasion/marriage",
+    "occasion/sick_visit", "occasion/sick_communion", "occasion/burial", "occasion/women",
+    "occasion/commination", "psalter/psalms_1", "psalter/psalms_2", "psalter/psalms_3", "psalter/psalms_4",
+    "psalter/psalms_5", "misc/sea", "ordinal/index", "ordinal/deacons", "ordinal/priests", "ordinal/bishops",
+    "state/accession", "articles/articles", "misc/kindred",
+];
+
+/// Where a page of the prayer book is kept, inside content-raw/.
+pub fn bcp_file(page: &str) -> String {
+    format!("bcp1662/{}.html", page.replace('/', "-"))
+}
+
 pub fn run() {
     let raw = crate::root().join("content-raw");
-    fs::create_dir_all(&raw).expect("create content-raw/");
+    fs::create_dir_all(raw.join("bcp1662")).expect("create content-raw/");
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(300)))
         .user_agent("study-bible-fetch/1.0")
         .build()
         .into();
-    for (name, pattern, id) in SOURCES {
-        let dest = raw.join(name);
+    let works = SOURCES.map(|(name, pattern, id)| (name.to_owned(), pattern, id));
+    for (name, pattern, id) in works.into_iter().chain(BCP_PAGES.map(|page| (bcp_file(page), BCP, page))) {
+        let dest = raw.join(&name);
         if dest.exists() {
             println!("have  {name}");
             continue;

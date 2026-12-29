@@ -129,6 +129,9 @@ pub struct Section {
     pub title: String,
     pub group: Option<String>,
     pub text: String,
+    /// Lettering, by where it starts and ends in the text: 1 for red, 2 for italic and 4 for bold, added together.
+    #[serde(default)]
+    pub marks: Vec<(usize, usize, u8)>,
     #[serde(default)]
     pub notes: Vec<String>,
     /// The Bible chapter it comments on.

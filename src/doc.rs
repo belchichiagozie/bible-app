@@ -21,6 +21,7 @@ pub enum Ink {
     Text,
     Muted,
     Accent,
+    Rubric,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -578,6 +579,7 @@ fn format(style: &Style, key: Key, line_height: f32, marked: bool) -> TextFormat
         Ink::Text => p.ink,
         Ink::Muted => p.muted,
         Ink::Accent => p.accent,
+        Ink::Rubric => p.rubric,
     };
     let sans = style.sans || style.raised;
     TextFormat {

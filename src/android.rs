@@ -2,7 +2,7 @@
 //!
 //! There is no Java here, so no file picker can answer back. Files come in through "Open with" or
 //! "Share" instead, each of which starts this activity with the file in its intent.
-use crate::{app::App, store, translations};
+use crate::{app::App, plan, store, translations};
 use eframe::egui;
 use jni::{
     Env, JavaVM, jni_sig, jni_str,
@@ -22,7 +22,7 @@ use winit::platform::android::activity::AndroidApp;
 
 pub const HAS_FILE_DIALOGS: bool = false;
 pub const HOW_TO_ADD: &str =
-    "To add an XML Bible, find the file in your Files app, then choose “Open with” or “Share”, and Study Bible.";
+    "To add an XML Bible or a reading plan, find the file in your Files app, then choose “Open with” or “Share”, and Study Bible.";
 pub const HOW_TO_RESTORE: &str =
     "Export saves to your Downloads folder. To restore, open the backup from your Files app with Study Bible.";
 
@@ -174,6 +174,12 @@ fn take_in(name: &str, text: String) -> String {
     if text.trim_start_matches('\u{feff}').trim_start().starts_with('{') {
         *BACKUP.lock().unwrap() = Some(text);
         return String::new();
+    }
+    if plan::is_plan(name) {
+        return match plan::add(name, &text) {
+            Ok(title) => format!("Added {title}."),
+            Err(e) => format!("{name} is not a reading plan: {e}."),
+        };
     }
     let stem = if name.to_lowercase().ends_with(".xml") { &name[..name.len() - 4] } else { name };
     let file = format!("{}.xml", if stem.is_empty() { "Bible" } else { stem });

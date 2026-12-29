@@ -23,6 +23,7 @@ AppImage, a DMG and an arm64 APK.
 | `src/library.rs` | Reads the pack; the types of the texts |
 | `src/refs.rs`, `src/find.rs`, `src/search.rs` | References; matching; searching |
 | `src/translations.rs` | Parses XML Bibles and keeps them in the translations folder |
+| `src/plan.rs` | Reading plans: dates, passages, and the plan files the user adds |
 | `src/store.rs` | Saved state, notes and settings; the backup; carrying over old notes |
 | `src/windows.rs` | The Mac's windows: opening, closing, and passing menu choices to the front one |
 | `src/menu.rs` | The Mac's menu bar: About, Settings, import, export, restore, study panel |
@@ -40,7 +41,7 @@ Book IDs are the 66 USFM codes (`GEN` … `REV`), in order. XML files number the
 | `manifest.json` | `{books:[{id,name,chapters}], commentaries:[{id,group,title,licence,books}], library:[{id,group,title,author,year,licence}]}` |
 | `bible/<BOOK>.json` (WEB), `kjv/<BOOK>.json` | `{"1": {p:[{k,l,r:[[verse,text]]}], n:[[verse,footnote]]}}` |
 | `comm/<id>/<BOOK>.json` | `{i: intro, c:{"1":{i, v:[[verse,text]]}}}` |
-| `books/<id>.json` | `{notesTitle?, sections:[{title, group?, text, notes?, ref?}]}` |
+| `books/<id>.json` | `{notesTitle?, sections:[{title, group?, text, marks?, notes?, ref?}]}`. `marks` are `[from, to, kind]`, in bytes of the text: 1 red, 2 italic, 4 bold, added together |
 | `cited/<BOOK>.json` | `{chapter: {verse: [[work, section, label, paragraph, text to mark]]}}` |
 
 In a chapter, `k` is `p` (prose), `q` (poetry) or `h` (heading, verse 0) and `l` is the indent
@@ -73,6 +74,24 @@ file is opened with, or shared to, Study Bible, which starts a second activity t
 `state.second` is the translation being compared, or empty. `pages::reader` then makes one row per
 verse (`by_verse`), which `doc.rs` sets side by side, or stacks when the pane is narrow. Paragraphs are split
 at verses there. Search uses `state.version` only; Copy uses the translation that was tapped.
+
+## Reading plans
+
+A plan is a text file in `plans/`, beside `translations/`, added in the same ways. Like translations, plans
+are the user's own and are never committed or bundled: *Bread 2027* is copyright Bridgetown Church.
+
+    title: Bread 2027
+    notice: Copyright …
+    2027-01-06 [Epiphany] Psalm 46; Joshua 1v10–18; Revelation 21v22–27; Matthew 2v1–12
+
+`#` starts a comment and the name in brackets is optional. References are shown as written; `Passage::parse`
+takes `v`, `:` or `.` before a verse. A plan with any mistake is refused, naming the line. If two plans
+cover a day, the first by file name is used.
+
+`App::passage` is the reading being read. `pages::reader` greys the verses outside it. Page turns keep it,
+and any other move drops it.
+
+To check a real plan and see it: `PLAN_FILE="…/Bread 2027.txt" PICTURES=/some/folder cargo test --test window plan`.
 
 ## Search
 
@@ -155,6 +174,8 @@ version's web storage, which it leaves as it was.
 - **Library work:** write a `build_x()` in `content/src/books.rs` that writes `books/x.json`, and add it to `library` in
   `content/src/main.rs`, with a `group`. The Library shelf and the menus show groups in the order they first
   appear; a new group needs no app change.
+- **Prayer Book:** `content/src/prayer_book.rs` reads one web page to a service (`PARTS`), and stops on any tag or table row it
+  does not know. Lesson tables become lists, with the book names that the columns leave out. `MISPRINTS` and `BRACED` hold the changes.
 - **Confession:** `content/src/confessions.rs`. Creeds.json files go through `build_chapters` or
   `build_questions`. Check each text's translation first: that project calls everything public
   domain, but its Heidelberg and Belgic are modern versions with no translator named, so the app

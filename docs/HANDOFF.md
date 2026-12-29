@@ -1,6 +1,41 @@
-# Handoff, 2026-12-28
+# Handoff, 2026-12-29
 
-## Just done
+The user has tried the daily readings and the Prayer Book, and said "cool all works". Nothing is unfinished.
+
+## Done: daily readings
+
+The user asked for daily readings from BREAD, which follows the Church of England's Common Worship
+lectionary (Morning Prayer), and chose to go ahead with Bridgetown Church's 2027 edition.
+
+- A **Today** tab lists the day's readings (no tick boxes: the user did not want them). Opening one greys the verses outside it.
+- The plan is a file the user adds, not part of the app: the PDF says "All rights reserved". The user
+  considers personal, non-commercial use fine and asked for the copyright notice to be shown, which it is.
+- `Bread 2027.txt` was made from the PDF with a throwaway script and is in their `plans/` folder. Every day
+  has four readings, and all of them parse. References are as printed, including two oddities: Amos 7v24–25 (7 December), which does not
+  exist, and 3 John 1–15, which has 14 verses in the WEB.
+- A new file is needed for 2028.
+- The user asked whether it was all correct: every day was compared a second time, by position on the printed page. No differences.
+
+## Done: the 1662 Book of Common Prayer
+
+Asked for with Common Worship: Daily Prayer. It is in the Library as `bcp`, from Lynda M. Howell's web pages, which follow the
+modern Cambridge edition (King Charles, and the 1992 rubrics).
+
+- **Checked with throwaway scripts:** every word outside the lesson tables matches the pages, in order, apart from the corrections
+  below. In the tables, each lesson's book was compared with the page's own link, and differs only where the link is wrong.
+- **Corrected:** two slips in the Accession Service ("defend his" for "him"), garbled references in the tables
+  ("14:24:1-47"), and two lessons that had changed places on the first Wednesday in Advent (1922 table).
+- **Left out:** the five tables for finding the date of Easter, and the site's own notes and links.
+- Common Worship is copyright The Archbishops' Council, so its text is not built in. The user declined links to the
+  Church of England's website: do not offer them again.
+
+## Sharing it with friends
+
+`cargo run -p package -- dmg` makes `target/Study Bible.dmg`, last rebuilt on 2026-12-29. It is signed ad hoc and not notarised, so a
+friend's Mac says that Apple could not verify it. They open it once, then choose Open Anyway in System Settings → Privacy &
+Security. Avoiding that needs a paid Apple Developer account. It is built for Apple chips only, not Intel. The reading plan is not in it.
+
+## Done on 2026-12-28
 
 The user asked for these on 2026-12-28, tried them all and said "great this all works".
 
@@ -54,7 +89,7 @@ They tried it on the Mac and said "i think that all works". Since then, at their
   functions".
 - A new icon: a brown Bible with a cross.
 
-All tests pass: 21 in `tests/window.rs`, 4 in `tests/same_as_before.rs`, and the carrying over of old
+All tests pass: 24 in `tests/window.rs`, 3 in `src/plan.rs`, 4 in `tests/same_as_before.rs`, and the carrying over of old
 notes.
 
 **Different from before:** text on a page cannot be selected with the mouse (Copy still copies a

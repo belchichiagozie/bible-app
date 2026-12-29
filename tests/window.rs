@@ -7,7 +7,9 @@ use std::{
 };
 use study_bible::{
     app::{Action, App, Command, Shared, Tab, control},
-    library, refs,
+    library,
+    plan::Day,
+    refs,
     search::{At, Target},
     store,
 };
@@ -107,6 +109,24 @@ fn pictures() {
     w.settle();
     w.picture("wide-settings");
     drop(w);
+    let mut w = open(WIDE);
+    for (name, title) in PRAYER_BOOK {
+        w.app().open_work("bcp", Some(prayer_book(title)));
+        w.app().show_tab(Tab::Library);
+        w.settle();
+        w.picture(name);
+    }
+    w.harness.ctx.set_theme(Theme::Dark);
+    w.app().open_work("bcp", Some(prayer_book("Evening Prayer")));
+    w.settle();
+    w.picture("bcp-dark");
+    drop(w);
+    let mut w = open(PHONE);
+    w.app().open_work("bcp", Some(prayer_book("Holy Communion")));
+    w.app().show_tab(Tab::Library);
+    w.settle();
+    w.picture("bcp-phone");
+    drop(w);
     let mut w = open(PHONE);
     w.go("Ps 1");
     w.picture("phone-reader");
@@ -115,6 +135,20 @@ fn pictures() {
     w.picture("phone-shelf");
     w.search("perseverance", "institutes");
     w.picture("phone-search");
+}
+
+const PRAYER_BOOK: [(&str, &str); 7] = [
+    ("bcp-morning", "Morning Prayer"),
+    ("bcp-collect", "The First Sunday of Advent"),
+    ("bcp-psalms", "Day 1, Morning: Psalms 1–5"),
+    ("bcp-calendar", "Calendar: January"),
+    ("bcp-rules", "Tables and Rules for Feasts and Fasts"),
+    ("bcp-articles", "Articles of Religion"),
+    ("bcp-kindred", "A Table of Kindred and Affinity"),
+];
+
+fn prayer_book(title: &str) -> usize {
+    library::library_book("bcp").sections.iter().position(|s| s.title == title).expect(title)
 }
 
 fn place(w: &mut Window) -> String {
@@ -316,6 +350,29 @@ fn a_cited_verse_opens_the_confession_there() {
 }
 
 #[test]
+fn the_prayer_book_is_whole_and_can_be_searched() {
+    let data = library::library_book("bcp");
+    let within = |group: &str| data.sections.iter().filter(|s| s.group.as_deref() == Some(group)).count();
+    assert_eq!((within("The Psalter"), within("Collects, Epistles and Gospels")), (60, 91));
+    for section in &data.sections {
+        let mut last = 0;
+        for &(from, to, _) in &section.marks {
+            assert!(from >= last && to > from && section.text.get(from..to).is_some(), "{}", section.title);
+            last = to;
+        }
+    }
+    let confession = &data.sections[prayer_book("Morning Prayer")].text;
+    assert!(confession.contains("ALMIGHTY and most merciful Father; We have erred, and strayed from thy ways like lost sheep."));
+    let mut w = open(WIDE);
+    w.search("erred strayed", "bcp");
+    w.harness.get_by_label_contains("Morning Prayer");
+    let section = prayer_book("Morning Prayer");
+    w.app().act(Action::Open(Target::Section { work: "bcp".into(), section }));
+    w.settle();
+    assert_eq!((w.app().tab, w.app().state.section), (Tab::Library, section));
+}
+
+#[test]
 fn library_works_remember_their_place() {
     let mut w = open(WIDE);
     w.app().open_work("institutes", Some(5));
@@ -329,7 +386,7 @@ fn translations_can_be_added_and_rejected() {
     let mut w = open(WIDE);
     let xml = r#"<bible><book number="1"><chapter number="1"><verse number="1">Test words.</verse></chapter></book></bible>"#;
     let list = vec![("Mine.xml".into(), Ok(xml.into())), ("Other.xml".into(), Ok(b"<a/>".to_vec()))];
-    w.app().import_translations(list);
+    w.app().import(list);
     w.settle();
     assert_eq!(w.app().state.version, "Mine.xml");
     w.harness.get_by_label_contains("Not a Bible in the expected XML format: Other.xml.");
@@ -339,6 +396,123 @@ fn translations_can_be_added_and_rejected() {
     assert!(w.app().verse_to_copy().unwrap().starts_with("Test words. (Genesis 1:1"));
     w.go("Exod 1");
     w.picture("missing-chapter");
+}
+
+const PLAN: &str = "title: My plan\nnotice: Copyright A. Church\n\
+    2027-01-06 [Epiphany] Psalm 46; Genesis 28v10–22; Jonah 3v1–4v11\n2027-01-07 Psalm 1\n";
+
+fn with_plan(size: Vec2) -> Window {
+    let mut w = open(size);
+    w.app().import(vec![("Mine.txt".into(), Ok(PLAN.into()))]);
+    w.settle();
+    w
+}
+
+fn reader_actions(w: &mut Window) -> Vec<Action> {
+    w.app().reader.actions().into_iter().map(|a| a.1).collect()
+}
+
+#[test]
+fn a_reading_opens_marked_out() {
+    let mut w = with_plan(WIDE);
+    assert_eq!(w.app().tab, Tab::Today);
+    w.harness.get_by_label("Added My plan.");
+    w.app().act(Action::Day(Day::parse("2027-01-06").unwrap()));
+    w.settle();
+    w.harness.get_by_label("Wednesday 6 January 2027");
+    w.harness.get_by_label("Epiphany");
+    w.press("Genesis 28v10–22");
+    assert_eq!(place(&mut w), "GEN 28:10");
+    w.picture("today");
+    assert!(reader_actions(&mut w).contains(&Action::WholeChapter));
+    w.app().act(Action::WholeChapter);
+    w.settle();
+    assert!(!reader_actions(&mut w).contains(&Action::WholeChapter));
+    // A reading can run on into the next chapter, and then stops.
+    w.press("Jonah 3v1–4v11");
+    assert_eq!(place(&mut w), "JON 3:0");
+    assert!(reader_actions(&mut w).contains(&Action::NextChapter));
+    w.app().act(Action::NextChapter);
+    w.settle();
+    assert_eq!(place(&mut w), "JON 4:0");
+    assert!(reader_actions(&mut w).contains(&Action::WholeChapter));
+    assert!(!reader_actions(&mut w).contains(&Action::NextChapter));
+    w.go("Rom 8");
+    assert!(!reader_actions(&mut w).contains(&Action::WholeChapter));
+    w.app().back();
+    w.settle();
+    assert!(reader_actions(&mut w).contains(&Action::WholeChapter), "Back brings the reading back");
+
+    w.press("Next day");
+    w.harness.get_by_label("Psalm 1");
+    w.press("Previous day");
+    w.harness.get_by_label("Psalm 46");
+    w.press("Back to today");
+    w.harness.get_by_label(&Day::today().long());
+}
+
+#[test]
+fn a_bad_plan_is_refused_and_a_good_one_can_be_removed() {
+    let mut w = with_plan(WIDE);
+    w.press("Dismiss");
+    w.app().import(vec![("Bad.txt".into(), Ok(b"2027-01-06 Jhon 3".to_vec()))]);
+    w.settle();
+    w.harness.get_by_label("Bad.txt is not a reading plan: line 1: “Jhon 3” is not a reading.");
+    w.press("Dismiss");
+    w.app().command(Command::Settings);
+    let grow = |w: &mut Window| (0..5).for_each(|_| w.settle()); // a dialog moves until it has its size
+    grow(&mut w);
+    w.press("Remove");
+    grow(&mut w);
+    w.harness.get_by_label("Remove My plan from this device?");
+    w.press("Remove");
+    assert!(study_bible::plan::list().is_empty());
+}
+
+/// Checks a real plan, and shows it: PLAN_FILE="…/Bread 2027.txt"
+#[test]
+fn a_whole_plan_can_be_read() {
+    let Ok(path) = std::env::var("PLAN_FILE") else { return };
+    let mut w = open(WIDE);
+    w.app().import(vec![("Plan.txt".into(), std::fs::read(path))]);
+    w.settle();
+    let plans = study_bible::plan::list();
+    let plan = plans.first().expect("a plan that can be read");
+    println!("{} days", plan.days.len());
+    for (day, readings) in &plan.days {
+        for passage in &readings.passages {
+            // Every chapter it names must have some of its verses.
+            let book = library::bible("bible", passage.book);
+            let chapters: Vec<u32> = book.keys().copied().filter(|c| passage.reaches(passage.book, *c)).collect();
+            for c in chapters {
+                let last = book[&c].paragraphs.iter().flat_map(|p| &p.runs).map(|r| r.0).max().unwrap_or(0);
+                assert!((1..=last).any(|v| passage.has(c, v)), "{} {}", day.key(), passage.label);
+                if passage.ends(c).is_some_and(|v| v > last) {
+                    println!("{}: {} passes the end of the chapter, {last}", day.key(), passage.label);
+                }
+            }
+        }
+    }
+    let first = *plan.days.keys().next().unwrap();
+    w.picture("plan-before");
+    w.app().act(Action::Day(first));
+    w.settle();
+    let label = plan.days[&first].passages[1].label.clone();
+    w.press(&label);
+    w.picture("plan-wide");
+    w.harness.ctx.set_theme(Theme::Dark);
+    w.settle();
+    w.picture("plan-dark");
+    w.app().command(Command::Settings);
+    w.settle();
+    w.settle();
+    w.picture("plan-settings");
+    drop(w);
+    let mut w = open(PHONE);
+    w.app().import(vec![("Plan.txt".into(), std::fs::read(std::env::var("PLAN_FILE").unwrap()))]);
+    w.app().act(Action::Day(first));
+    w.settle();
+    w.picture("plan-phone");
 }
 
 #[test]
@@ -419,7 +593,7 @@ fn tabs_stay_on_one_line() {
         w.app().show_tab(Tab::Commentary);
         w.settle();
         let mut right = 0.0;
-        for label in ["Commentary", "Library", "My notes", "Search"] {
+        for label in ["Today", "Commentary", "Library", "My notes", "Search"] {
             let rect = w.harness.get_by_role_and_label(Role::Button, label).rect();
             assert!(rect.height() < 40.0 && rect.min.x >= right - 1.0 && rect.max.x <= width + 1.0, "{label} {rect}");
             right = rect.max.x;

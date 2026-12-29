@@ -18,6 +18,7 @@ eframe = { version = "0.38.1", default-features = false, features = ["default_fo
 egui_system_font_provider = "0.38.1"
 egui = { version = "0.38.1", default-features = false, features = ["monochrome_emoji_fonts"] }
 fontique = "0.13"
+libc = "0.2"
 log = "0.4"
 regex = "1"
 roxmltree = "0.21"
@@ -88,6 +89,7 @@ actions = ["android.intent.action.VIEW", "android.intent.action.SEND"]
 categories = ["android.intent.category.DEFAULT"]
 data = [
     { scheme = "content", mime_type = "text/xml" },
+    { scheme = "content", mime_type = "text/plain" },
     { scheme = "content", mime_type = "application/xml" },
     { scheme = "content", mime_type = "application/json" },
     { scheme = "content", mime_type = "application/octet-stream" },

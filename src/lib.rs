@@ -8,6 +8,7 @@ pub mod library;
 #[cfg(target_os = "macos")]
 pub mod menu;
 pub mod pages;
+pub mod plan;
 pub mod platform;
 pub mod refs;
 pub mod search;

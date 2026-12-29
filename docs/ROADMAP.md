@@ -18,7 +18,8 @@ Effort: S small, M medium, L large.
 
 ## Later
 
-5. **Reading plans** (M): M'Cheyne, Bible in a year, with progress.
+5. **More for reading plans** (S): the five BREAD steps with a place to write, saved by date and backed up;
+   M'Cheyne's plan, which is public domain and could be built in.
 6. **Notes, highlights and copying for a passage** (M), not one verse at a time.
 7. **Larger text everywhere and keyboard access** (M). The text size does not change menus, buttons
    or search results, and verses cannot be reached by keyboard. Text on a page cannot be selected with the mouse either.

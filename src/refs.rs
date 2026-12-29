@@ -49,7 +49,7 @@ fn find_book(name: &str) -> Option<&'static str> {
     by_id.or_else(by_name).map(|i| books()[i].id.as_str())
 }
 
-/// "John 3:16", "jn 3 16", "1st John 1:9". Of a range or list, "Ps 23:1-3", the first verse.
+/// "John 3:16", "John 3v16", "jn 3 16", "1st John 1:9". Of a range or list, "Ps 23:1-3", the first verse.
 pub fn parse(text: &str) -> Option<Ref> {
     static ORDINALS: LazyLock<[Regex; 3]> = LazyLock::new(|| {
         [r"1st|first|i", r"2nd|second|ii", r"3rd|third|iii"]
@@ -57,8 +57,8 @@ pub fn parse(text: &str) -> Option<Ref> {
     });
     static REF: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-            r"^((?:[1-3]\s*)?[A-Za-z][A-Za-z .]*?)\.?\s*([0-9]+)(?:(?:\s*[:.]\s*|\s+)([0-9]+))?",
-            r"(?:\s*[-‐–—,]\s*[0-9]+(?:\s*[:.]\s*[0-9]+)?)*$"
+            r"^((?:[1-3]\s*)?[A-Za-z][A-Za-z .]*?)\.?\s*([0-9]+)(?:(?:\s*[:.v]\s*|\s+)([0-9]+))?",
+            r"(?:\s*[-‐–—,]\s*[0-9]+(?:\s*[:.v]\s*[0-9]+)?)*$"
         ))
         .expect("reference")
     });
