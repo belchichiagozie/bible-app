@@ -28,7 +28,7 @@ Rust is installed at `~/.cargo/bin`, which is not on `PATH` in non-login shells.
     export PATH="$HOME/.cargo/bin:$PATH"
     cargo run --release -p content -- fetch    # downloads into content-raw/, skips existing files
     cargo run --release -p content -- build    # regenerates data/ (wipes it first)
-    cargo run -p package -- mac                # target/Study Bible.app
+    cargo run -p package -- mac                # target/mac.noindex/Study Bible.app
     cargo test                                 # needs data/content.pack
 
 Quit a running copy before reopening, or you will look at the old build.

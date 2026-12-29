@@ -51,7 +51,7 @@ a text file with a line for each day:
 
     cargo run --release -p content -- fetch    # once; downloads the sources
     cargo run --release -p content -- build    # converts them into data/
-    cargo run -p package -- mac                # builds target/Study Bible.app
+    cargo run -p package -- mac                # builds target/mac.noindex/Study Bible.app
 
 Needs only Rust. `package` also takes `dmg`, `appimage` and `apk`; the last two need more tools,
 listed at the top of `package/src/main.rs`.

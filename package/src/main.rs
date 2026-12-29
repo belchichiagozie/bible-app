@@ -1,6 +1,6 @@
 //! Builds the app to install, into `target/`:
 //!
-//!     cargo run -p package -- mac        Study Bible.app
+//!     cargo run -p package -- mac        mac.noindex/Study Bible.app
 //!     cargo run -p package -- dmg        the same in a disk image
 //!     cargo run -p package -- appimage   needs `appimagetool` on the PATH
 //!     cargo run -p package -- apk        needs `cargo-apk`, the Android SDK and NDK, and a signing key
@@ -11,6 +11,8 @@ use std::{
 };
 
 const NAME: &str = "Study Bible";
+/// Spotlight passes over folders named like this, so only the installed app turns up in a search.
+const MAC: &str = "target/mac.noindex";
 const IDENTIFIER: &str = "org.personal.studybible";
 
 fn main() -> ExitCode {
@@ -68,7 +70,7 @@ fn fresh(path: &Path) -> io::Result<()> {
 
 fn mac() -> io::Result<PathBuf> {
     let program = build()?;
-    let app = PathBuf::from(format!("target/{NAME}.app"));
+    let app = PathBuf::from(format!("{MAC}/{NAME}.app"));
     fresh(&app)?;
     let contents = app.join("Contents");
     fs::create_dir_all(contents.join("MacOS"))?;
@@ -102,7 +104,7 @@ fn mac() -> io::Result<PathBuf> {
 
 fn dmg() -> io::Result<PathBuf> {
     let app = mac()?;
-    let folder = Path::new("target/dmg");
+    let folder = &Path::new(MAC).join("dmg");
     fresh(folder)?;
     run(Command::new("cp").arg("-R").arg(&app).arg(folder))?;
     run(Command::new("ln").args(["-s", "/Applications"]).arg(folder.join("Applications")))?;
