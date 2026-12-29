@@ -1502,9 +1502,27 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        self.draw(ui);
+    fn raw_input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
+        platform::describe_screen(ctx, input);
     }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let free = ui.ctx().content_rect();
+        if free == ui.ctx().viewport_rect() {
+            return self.draw(ui);
+        }
+        // A phone's system bars and keyboard cover the rest.
+        behind_system_bars(ui);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(free), |ui| self.draw(ui));
+    }
+}
+
+/// Colour what the clock and the phone's own buttons stand on. Their symbols suit the phone's theme, not the app's.
+fn behind_system_bars(ui: &Ui) {
+    let (ctx, screen, free) = (ui.ctx(), ui.ctx().viewport_rect(), ui.ctx().content_rect());
+    let p = if ctx.system_theme() == Some(egui::Theme::Dark) { theme::DARK } else { theme::LIGHT };
+    ui.painter().rect_filled(screen, 0.0, p.bg);
+    ui.painter().rect_filled(Rect::from_min_max(screen.min, pos2(screen.max.x, free.min.y)), 0.0, p.panel);
 }
 
 fn show(doc: &mut Doc, content: Content) {

@@ -1,5 +1,5 @@
 //! Drives the window without a screen. Set PICTURES to a folder to save what it looks like.
-use eframe::egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Role, Theme, TouchPhase, Vec2, pos2, vec2};
+use eframe::egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Role, Theme, TouchDeviceId, TouchId, TouchPhase, Vec2, pos2, vec2};
 use egui_kittest::{Harness, kittest::Queryable};
 use std::{
     path::PathBuf,
@@ -571,6 +571,40 @@ fn the_wheel_scrolls() {
     });
     w.settle();
     assert!(w.app().reader.offset > 100.0, "at {}", w.app().reader.offset);
+}
+
+#[test]
+fn a_finger_scrolls_the_text() {
+    let mut w = open(PHONE);
+    w.go("Ps 119");
+    let mut swipe = |from: f32, to: f32| {
+        for step in 0..=10 {
+            let pos = pos2(150.0, from + (to - from) * step as f32 / 10.0);
+            let phase = match step {
+                0 => TouchPhase::Start,
+                10 => TouchPhase::End,
+                _ => TouchPhase::Move,
+            };
+            // As winit gives them, in one frame: a touch, then the pointer it stands for.
+            let events = &mut w.harness.input_mut().events;
+            events.push(Event::Touch { device_id: TouchDeviceId(0), id: TouchId(0), phase, pos, force: None });
+            events.push(Event::PointerMoved(pos));
+            if step == 0 || step == 10 {
+                let (button, pressed) = (PointerButton::Primary, step == 0);
+                events.push(Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE });
+            }
+            if step == 10 {
+                events.push(Event::PointerGone);
+            }
+            w.harness.step();
+        }
+        w.settle();
+        w.app().reader.offset
+    };
+    swipe(500.0, 495.0); // the first touch tells egui that there is a touch screen
+    let before = swipe(500.0, 495.0);
+    let after = swipe(600.0, 300.0);
+    assert!(after > before + 200.0, "from {before} to {after}");
 }
 
 #[test]

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Dark symbols in the status and navigation bars; values-night has light ones. -->
+  <style name="App" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+    <item name="android:windowLightStatusBar">true</item>
+  </style>
+</resources>

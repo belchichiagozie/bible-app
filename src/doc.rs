@@ -9,6 +9,7 @@ use crate::{
 use eframe::egui::{
     self, Align, Color32, CursorIcon, FontId, Galley, Id, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2,
     pos2,
+    scroll_area::{DragScroll, ScrollSource},
     text::{LayoutJob, LayoutSection, TextFormat},
     text_selection::LabelSelectionState,
     vec2,
@@ -328,7 +329,9 @@ impl Doc {
             // A fresh scroll area: egui would spring back from places past the end of the last page.
             self.jumps += 1;
         }
-        let mut area = ScrollArea::vertical().id_salt((id, self.jumps)).auto_shrink(false);
+        let drag = if by_touch(ui) { DragScroll::Always } else { DragScroll::Never };
+        let source = ScrollSource { drag, ..Default::default() };
+        let mut area = ScrollArea::vertical().id_salt((id, self.jumps)).auto_shrink(false).scroll_source(source);
         if let Some(goto) = self.goto.take() {
             let last = (self.height - view).max(0.0);
             self.offset = self.find_offset(ui, &goto, view).clamp(0.0, last);
@@ -494,6 +497,11 @@ fn close_bar(items: &mut [Item], item: usize, from: f32) {
     items[item].rect = Rect::from_min_max(pos2(0.0, from), pos2(3.0, below));
 }
 
+/// Whether there is a touch screen. egui cannot tell until it is first touched, which is too late for that touch.
+fn by_touch(ui: &Ui) -> bool {
+    cfg!(target_os = "android") || ui.input(|i| i.has_touch_screen())
+}
+
 impl Item {
     fn show(&self, ui: &mut Ui, id: Id, origin: Pos2, p: Palette) -> Option<Action> {
         let rect = self.rect.translate(origin.to_vec2());
@@ -511,7 +519,7 @@ impl Item {
             Shape::Text(laid) => {
                 let galley = laid.galley(ui);
                 // On a touch screen dragging scrolls, so only a mouse selects text.
-                let sense = if ui.input(|i| i.any_touches()) { Sense::click() } else { Sense::click_and_drag() };
+                let sense = if by_touch(ui) { Sense::click() } else { Sense::click_and_drag() };
                 let response = ui.interact(rect, id, sense);
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &laid.text));
                 let under = |pos: Option<Pos2>| {

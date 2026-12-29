@@ -45,4 +45,5 @@ JavaScript version gave. `tests/old_notes.rs` checks the carrying over of old no
 
 To run the app itself, set `STUDY_BIBLE_DATA` to a scratch folder, so that the user's notes are
 left alone. Check that Android still compiles with
-`cargo check --lib --target aarch64-linux-android`; nothing here can run it.
+`cargo check --lib --target aarch64-linux-android`. To build and run it on a virtual phone, see the
+Android section of the handoff.

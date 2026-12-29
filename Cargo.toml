@@ -40,6 +40,9 @@ winit = { version = "0.30", default-features = false }
 android_logger = "0.15"
 eframe = { version = "0.38.1", default-features = false, features = ["android-native-activity"] }
 jni = "0.22"
+# Both are what winit uses, for the activity and the screen.
+ndk = { version = "0.9", default-features = false }
+ndk-sys = "0.6"
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
 
 [dev-dependencies]
@@ -72,20 +75,25 @@ target_sdk_version = 34
 [package.metadata.android.application]
 label = "Study Bible"
 icon = "@mipmap/ic_launcher"
-theme = "@android:style/Theme.DeviceDefault.NoActionBar"
+theme = "@style/App"
 
 [package.metadata.android.application.activity]
-config_changes = "orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+config_changes = "orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode|mcc|mnc|touchscreen|navigation|colorMode|fontWeightAdjustment|grammaticalGender"
 exported = true
 # Each file sent to the app starts this activity again; see src/android.rs.
 launch_mode = "standard"
+
+# `study_bible_on_create` in src/android.rs.
+[[package.metadata.android.application.activity.meta_data]]
+name = "android.app.func_name"
+value = "study_bible_on_create"
 
 [[package.metadata.android.application.activity.intent_filter]]
 actions = ["android.intent.action.MAIN"]
 categories = ["android.intent.category.LAUNCHER"]
 
 [[package.metadata.android.application.activity.intent_filter]]
-actions = ["android.intent.action.VIEW", "android.intent.action.SEND"]
+actions = ["android.intent.action.VIEW"]
 categories = ["android.intent.category.DEFAULT"]
 data = [
     { scheme = "content", mime_type = "text/xml" },
@@ -93,4 +101,16 @@ data = [
     { scheme = "content", mime_type = "application/xml" },
     { scheme = "content", mime_type = "application/json" },
     { scheme = "content", mime_type = "application/octet-stream" },
+]
+
+# Shared files come without an address, so a filter that asks for a scheme would miss them.
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.SEND"]
+categories = ["android.intent.category.DEFAULT"]
+data = [
+    { mime_type = "text/xml" },
+    { mime_type = "text/plain" },
+    { mime_type = "application/xml" },
+    { mime_type = "application/json" },
+    { mime_type = "application/octet-stream" },
 ]

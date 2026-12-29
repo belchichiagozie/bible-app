@@ -35,6 +35,8 @@ mod desktop {
         ctx.copy_text(text);
     }
 
+    pub fn describe_screen(_ctx: &egui::Context, _input: &mut egui::RawInput) {}
+
     /// Whether files have come from another app.
     pub fn take_arrivals() -> bool {
         false

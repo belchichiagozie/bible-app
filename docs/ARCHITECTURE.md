@@ -69,7 +69,16 @@ into headings. The root `status` or `translation` attribute is shown as the copy
 
 On macOS the folder is `~/Library/Application Support/org.personal.studybible/translations`.
 XML files can also be dropped on the window. Android has no file picker without Java, so there a
-file is opened with, or shared to, Study Bible, which starts a second activity that takes it in.
+file is opened with, or shared to, Study Bible, which starts a second activity that takes it in and brings the first forward.
+
+## Android's activity and screen
+
+- Android starts at `study_bible_on_create`, which replaces android-activity's `onDestroy`. That one waits for
+  `android_main` to return, which winit never causes, so the app would freeze. Ours ends the process, and
+  opens the app again if Android was only rebuilding the activity.
+- `describe_screen` gives egui the area clear of the system bars and keyboard, and the phone's theme. `App::ui` draws inside
+  that area, as egui's root `Ui` covers the whole screen.
+- With a touch screen, text takes clicks but not drags (`by_touch` in `doc.rs`). Otherwise it would take the drag that scrolls.
 
 `state.second` is the translation being compared, or empty. `pages::reader` then makes one row per
 verse (`by_verse`), which `doc.rs` sets side by side, or stacks when the pane is narrow. Paragraphs are split

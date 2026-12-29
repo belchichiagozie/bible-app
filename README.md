@@ -64,8 +64,10 @@ as downloadable artifacts. The Rust version of the workflow has not been run yet
 
 - AppImage: `chmod +x *.AppImage`, then run it.
 - Android: the APK is for sideloading. To add a translation or restore notes, open the file from the
-  Files app with Study Bible. Each CI run signs with a new key, so
-  you must uninstall before updating. **Export your notes first** (Settings → Export).
+  Files app with Study Bible, or share it there. Each CI run signs with a new key, so
+  you must uninstall before updating. **Export your notes first** (Settings → Export). To keep one key, build
+  it yourself with `cargo run -p package -- apk`, setting `CARGO_APK_RELEASE_KEYSTORE` and
+  `CARGO_APK_RELEASE_KEYSTORE_PASSWORD`.
 
 ## Your notes
 

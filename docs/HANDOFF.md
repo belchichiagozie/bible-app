@@ -1,6 +1,24 @@
 # Handoff, 2026-12-29
 
-The user has tried the daily readings and the Prayer Book, and said "cool all works". Nothing is unfinished.
+The user has tried the daily readings and the Prayer Book, and said "cool all works". They then asked for an
+Android APK to try on their phone.
+
+## Done: the Android app, on a virtual phone
+
+`target/release/apk/study-bible.apk` is built and signed. It was tried on an Android 14 emulator, **not on a real phone**;
+the user is to try it on theirs.
+
+- **Tools** are in `~/android-tools` (Java, SDK, NDK, emulator, `cargo-apk`), downloaded with the user's consent. Build with
+  `. ~/android-tools/env.sh; cargo run -p package -- apk`. Start the virtual phone with `emulator -avd phone`.
+- **The signing key** is in `~/android-tools/signing`. Every version must use it, or the app has to be uninstalled, which
+  loses the notes on the phone. The user should keep a private backup. Never commit it.
+- **Fixed:** text did not scroll by finger; the app froze when Android rebuilt its screen; it was drawn under the
+  clock and the keyboard; it ignored the phone's light or dark setting; it was missing from the share list; a file opened
+  while it was running did not bring it forward; a file it could not read gave no message.
+- **Tried and working:** typing, going to a reference, notes, Copy, Back, rotation, Today, the Library, opening a plan,
+  a translation and a backup from the Files app, sharing a backup, and export to Downloads.
+- **Known limits:** pasting into the app did nothing when tried with a paste key; several files cannot be shared at once; after changing between light and
+  dark while the app is open, the clock can be hard to read until it is reopened.
 
 ## Done: daily readings
 
@@ -89,7 +107,7 @@ They tried it on the Mac and said "i think that all works". Since then, at their
   functions".
 - A new icon: a brown Bible with a cross.
 
-All tests pass: 24 in `tests/window.rs`, 3 in `src/plan.rs`, 4 in `tests/same_as_before.rs`, and the carrying over of old
+All tests pass: 26 in `tests/window.rs`, 3 in `src/plan.rs`, 4 in `tests/same_as_before.rs`, and the carrying over of old
 notes.
 
 **Different from before:** text on a page cannot be selected with the mouse (Copy still copies a
@@ -108,9 +126,7 @@ user has not chosen any.
 
 ## Not verified
 
-- **Android**: it compiles, but has never been packaged or run. Doubtful points are typing with the
-  on-screen keyboard, receiving files, export to Downloads and the Back button. `cargo-apk` has had
-  no release since 2023.
+- **Android on a real phone**, or on any version but 14. `cargo-apk` has had no release since 2023.
 - **Linux**: it compiles, but has never been packaged or run.
 - **The GitHub workflow** has been rewritten and not run.
 - **Import, export and restore from the menu bar.** They share their code with the buttons in

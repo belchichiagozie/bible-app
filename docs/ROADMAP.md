@@ -13,8 +13,7 @@ Effort: S small, M medium, L large.
 1. **Make notes safe** (S). Restore and Cancel can lose notes; see the handoff.
 2. **Back up notes automatically** (M), for example to a dated copy beside `marks.json`.
 3. **Search your own notes, and add bookmarks** (S).
-4. **Try the app on Android and Linux** (M). Needs the branch pushed, and a permanent signing key so
-   that updates keep notes.
+4. **Try the app on Linux** (M), and on a real Android phone.
 
 ## Later
 

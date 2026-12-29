@@ -10,12 +10,13 @@ use jni::{
     objects::{JObject, JString, JValue},
 };
 use std::{
+    ffi::c_void,
     fs::File,
     io::{self, Read, Write},
     os::fd::FromRawFd,
     sync::{
         Mutex, OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicPtr, Ordering},
     },
 };
 use winit::platform::android::activity::AndroidApp;
@@ -41,10 +42,15 @@ fn android_main(app: AndroidApp) {
     }
     if let Err(e) = with_activity(&app, receive) {
         log::error!("could not read the file sent: {e}");
+        *MESSAGE.lock().unwrap() = "Could not read that file. Try sharing it from your Files app instead.".into();
+        ARRIVED.store(true, Ordering::SeqCst);
     }
     if RUNNING.swap(true, Ordering::SeqCst) {
-        // Another activity has the window; this one only brought it a file.
+        // Another activity has the window; this one only brought it a file. Show that one.
         with_activity(&app, |env, activity| {
+            if ARRIVED.load(Ordering::SeqCst) {
+                show_first(env, activity)?;
+            }
             env.call_method(activity, jni_str!("finish"), jni_sig!("()V"), &[]).map(drop)
         })
         .ok();
@@ -77,6 +83,7 @@ fn with_activity<T>(app: &AndroidApp, run: impl FnOnce(&mut Env, &JObject) -> Re
         let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
         let result = run(env, &activity);
         if result.is_err() {
+            env.exception_describe(); // to the system's log
             env.exception_clear();
         }
         std::mem::forget(activity); // borrowed, not ours to release
@@ -254,4 +261,112 @@ pub fn copy(_ctx: &egui::Context, text: String) {
     if let Err(e) = copied {
         log::error!("could not copy: {e}");
     }
+}
+
+// ---------------------------------------------------------- the activity's own life
+
+/// The first activity, which has the window.
+static FIRST: AtomicPtr<ndk_sys::ANativeActivity> = AtomicPtr::new(std::ptr::null_mut());
+static ON_DESTROY: OnceLock<unsafe extern "C" fn(*mut ndk_sys::ANativeActivity)> = OnceLock::new();
+
+unsafe extern "C" {
+    fn ANativeActivity_onCreate(activity: *mut ndk_sys::ANativeActivity, state: *mut c_void, size: usize);
+}
+
+/// Android starts here (`func_name` in Cargo.toml), so that `on_destroy` can stand before android-activity's own.
+///
+/// # Safety
+/// Only for Android to call.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn study_bible_on_create(activity: *mut ndk_sys::ANativeActivity, state: *mut c_void, size: usize) {
+    // SAFETY: passed on as Android gave them. The callbacks are filled in by then, and last as long as the activity.
+    unsafe {
+        ANativeActivity_onCreate(activity, state, size);
+        FIRST.compare_exchange(std::ptr::null_mut(), activity, Ordering::SeqCst, Ordering::SeqCst).ok();
+        let callbacks = (*activity).callbacks;
+        if let Some(theirs) = (*callbacks).onDestroy {
+            ON_DESTROY.get_or_init(|| theirs);
+            (*callbacks).onDestroy = Some(on_destroy);
+        }
+    }
+}
+
+/// android-activity waits here for `android_main` to return, but winit never tells it to, and the app
+/// would freeze. Everything is saved as it changes, so stop, and open again unless the user is leaving.
+unsafe extern "C" fn on_destroy(activity: *mut ndk_sys::ANativeActivity) {
+    if FIRST.load(Ordering::SeqCst) == activity {
+        if let Some(app) = APP.get()
+            && let Err(e) = with_activity(app, |env, activity| {
+                if env.call_method(activity, jni_str!("isFinishing"), jni_sig!("()Z"), &[])?.z()? {
+                    return Ok(());
+                }
+                open_again(env, activity)
+            })
+        {
+            log::error!("could not open again: {e}");
+        }
+        // SAFETY: always sound. Unlike `exit`, it does not wait for or upset the thread that is drawing.
+        unsafe { libc::_exit(0) };
+    }
+    if let Some(theirs) = ON_DESTROY.get() {
+        // SAFETY: as Android would have called it.
+        unsafe { theirs(activity) };
+    }
+}
+
+/// Bring the first activity forward, from another one.
+fn show_first(env: &mut Env, activity: &JObject) -> Result<()> {
+    let Some(first) = APP.get() else { return Ok(()) };
+    let task_id = |env: &mut Env, activity: &JObject| env.call_method(activity, jni_str!("getTaskId"), jni_sig!("()I"), &[])?.i();
+    let wanted = with_activity(first, task_id)?;
+    let name = env.new_string("activity")?;
+    let sig = jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;");
+    let manager = env.call_method(activity, jni_str!("getSystemService"), sig, &[JValue::Object(&name)])?.l()?;
+    let tasks = env.call_method(&manager, jni_str!("getAppTasks"), jni_sig!("()Ljava/util/List;"), &[])?.l()?;
+    for i in 0..env.call_method(&tasks, jni_str!("size"), jni_sig!("()I"), &[])?.i()? {
+        let task = env.call_method(&tasks, jni_str!("get"), jni_sig!("(I)Ljava/lang/Object;"), &[JValue::Int(i)])?.l()?;
+        let sig = jni_sig!("()Landroid/app/ActivityManager$RecentTaskInfo;");
+        let info = env.call_method(&task, jni_str!("getTaskInfo"), sig, &[])?.l()?;
+        if env.get_field(&info, jni_str!("id"), jni_sig!("I"))?.i()? == wanted {
+            env.call_method(&task, jni_str!("moveToFront"), jni_sig!("()V"), &[])?;
+        }
+    }
+    Ok(())
+}
+
+/// Start again, in place of an activity that the system is rebuilding.
+fn open_again(env: &mut Env, activity: &JObject) -> Result<()> {
+    let name = env.call_method(activity, jni_str!("getPackageName"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+    let sig = jni_sig!("()Landroid/content/pm/PackageManager;");
+    let packages = env.call_method(activity, jni_str!("getPackageManager"), sig, &[])?.l()?;
+    let sig = jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;");
+    let intent = env.call_method(&packages, jni_str!("getLaunchIntentForPackage"), sig, &[JValue::Object(&name)])?.l()?;
+    if intent.is_null() {
+        return Ok(());
+    }
+    // FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK
+    let sig = jni_sig!("(I)Landroid/content/Intent;");
+    env.call_method(&intent, jni_str!("addFlags"), sig, &[JValue::Int(0x1000_8000)])?;
+    let sig = jni_sig!("(Landroid/content/Intent;)V");
+    env.call_method(activity, jni_str!("startActivity"), sig, &[JValue::Object(&intent)]).map(drop)
+}
+
+// ---------------------------------------------------------- the screen
+
+/// Tell egui what winit does not: which parts the system's bars and the keyboard cover, and whether the phone is dark.
+pub fn describe_screen(ctx: &egui::Context, input: &mut egui::RawInput) {
+    let Some(app) = APP.get() else { return };
+    let (Some(window), scale) = (app.native_window(), ctx.pixels_per_point()) else { return };
+    let (free, width, height) = (app.content_rect(), window.width(), window.height());
+    if free.right > free.left && free.bottom > free.top {
+        let points = |pixels: i32| pixels.max(0) as f32 / scale;
+        input.safe_area_insets = Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
+            left: points(free.left),
+            right: points(width - free.right),
+            top: points(free.top),
+            bottom: points(height - free.bottom),
+        }));
+    }
+    let dark = app.config().ui_mode_night() == ndk::configuration::UiModeNight::Yes;
+    input.system_theme = Some(if dark { egui::Theme::Dark } else { egui::Theme::Light });
 }
